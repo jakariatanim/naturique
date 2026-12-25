@@ -4,7 +4,14 @@ import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { serverHasPermission } from "@/lib/permissions-server";
-import { bufferToDataUrl, detectImageFormat, logSecurityEvent } from "@/lib/security";
+import {
+  bufferToDataUrl,
+  detectImageFormat,
+  isSafeExternalUrl,
+  isSafeImageUrl,
+  isSafeInternalPath,
+  logSecurityEvent,
+} from "@/lib/security";
 
 const MAX_HERO_IMAGE_BYTES = 1024 * 1024;
 
@@ -63,8 +70,7 @@ export async function updateHeroSettingsAction(formData: FormData): Promise<{
       }
       if (formData.has(hrefKey)) {
         const rawHref = String(formData.get(hrefKey) ?? "").trim();
-        const safeHref = rawHref.startsWith("/") ? rawHref : "/shop";
-        await stmt.run(hrefKey, safeHref);
+        await stmt.run(hrefKey, isSafeInternalPath(rawHref, "/shop"));
       }
 
       if (fileEntry instanceof File && fileEntry.size > 0) {
@@ -72,7 +78,7 @@ export async function updateHeroSettingsAction(formData: FormData): Promise<{
         if (savedPath) await stmt.run(imageKey, savedPath);
       } else if (formData.has(imageKey)) {
         const val = String(formData.get(imageKey) ?? "").trim();
-        if (val) await stmt.run(imageKey, val);
+        if (val && isSafeImageUrl(val)) await stmt.run(imageKey, val);
       }
     }
   } catch (err) {
@@ -148,9 +154,11 @@ export async function updateSettingsAction(formData: FormData): Promise<{
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `);
 
+  const urlKeys = new Set(["facebook_url", "instagram_url", "youtube_url"]);
   for (const key of allowedKeys) {
     if (!formData.has(key)) continue;
-    const val = String(formData.get(key) ?? "").trim();
+    const rawVal = String(formData.get(key) ?? "").trim();
+    const val = urlKeys.has(key) ? isSafeExternalUrl(rawVal) : rawVal;
     await stmt.run(key, val);
   }
 

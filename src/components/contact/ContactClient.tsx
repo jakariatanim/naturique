@@ -18,6 +18,7 @@ import { submitContactMessageAction } from "@/app/actions/support";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { HoneypotField } from "@/components/security/HoneypotField";
+import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { CustomSelect } from "@/components/common/CustomSelect";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import type { Category, Product, SiteConfig } from "@/types";
@@ -61,12 +62,14 @@ export function ContactClient({
   const [submitted, setSubmitted] = useState(false);
   const [previewUrl, setPreviewUrl] = useState("");
   const [fileName, setFileName] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     const form = event.currentTarget;
     const formData = new FormData(form);
+    formData.set("cf-turnstile-response", turnstileToken);
 
     startTransition(async () => {
       const res = await submitContactMessageAction(formData);
@@ -396,6 +399,14 @@ export function ContactClient({
                               setFileName("");
                               return;
                             }
+                            if (f.size > 1024 * 1024) {
+                              setError("ছবির সাইজ সর্বোচ্চ ১ মেগাবাইটের মধ্যে হতে হবে");
+                              e.target.value = "";
+                              setPreviewUrl("");
+                              setFileName("");
+                              return;
+                            }
+                            setError("");
                             setFileName(f.name);
                             setPreviewUrl(URL.createObjectURL(f));
                           }}
@@ -429,9 +440,11 @@ export function ContactClient({
                       )}
                     </div>
                     <p className="mt-1 text-[11px] text-espresso-muted">
-                      JPG, PNG বা WebP (সর্বোচ্চ ৪ MB)
+                      JPG, PNG বা WebP (সর্বোচ্চ ১ MB)
                     </p>
                   </div>
+
+                  <TurnstileWidget onToken={setTurnstileToken} />
 
                   <div className="flex justify-end">
                     <button

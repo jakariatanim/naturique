@@ -294,8 +294,13 @@ export async function createOrderAction(
   }
 
   // Authoritative server-side free delivery calculation
+  const rawFreeThreshold = Number(settings.free_delivery_threshold);
+  const freeDeliveryThreshold =
+    Number.isFinite(rawFreeThreshold) && rawFreeThreshold > 0
+      ? rawFreeThreshold
+      : FREE_DELIVERY_THRESHOLD;
   const deliveryCharge =
-    subtotal >= FREE_DELIVERY_THRESHOLD ? 0 : baseDeliveryCharge;
+    subtotal >= freeDeliveryThreshold ? 0 : baseDeliveryCharge;
   const total = Math.max(0, subtotal - discountAmount) + deliveryCharge;
   const orderCode = `NTQ-${crypto.randomInt(100000, 999999)}`;
 

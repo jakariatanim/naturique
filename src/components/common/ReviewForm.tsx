@@ -5,6 +5,7 @@ import { ImagePlus, X } from "lucide-react";
 import { submitReviewAction } from "@/app/actions/reviews";
 import { StarRatingPicker } from "@/components/common/StarRating";
 import { HoneypotField } from "@/components/security/HoneypotField";
+import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import type { ReviewRecord } from "@/lib/db";
 
 interface ReviewFormProps {
@@ -24,6 +25,7 @@ export function ReviewForm({
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [error, setError] = useState<string>("");
   const [doneMessage, setDoneMessage] = useState<string>("");
+  const [turnstileToken, setTurnstileToken] = useState<string>("");
   const [isPending, startTransition] = useTransition();
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -32,8 +34,8 @@ export function ReviewForm({
       setPreviewUrl("");
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      setError("ছবির সাইজ সর্বোচ্চ ৪ মেগাবাইট হতে পারবে");
+    if (file.size > 1024 * 1024) {
+      setError("ছবির সাইজ সর্বোচ্চ ১ মেগাবাইট হতে পারবে");
       e.target.value = "";
       setPreviewUrl("");
       return;
@@ -49,6 +51,7 @@ export function ReviewForm({
     const form = e.currentTarget;
     const formData = new FormData(form);
     formData.set("rating", String(rating));
+    formData.set("cf-turnstile-response", turnstileToken);
     if (productId) {
       formData.set("productId", String(productId));
     }
@@ -172,7 +175,7 @@ export function ReviewForm({
             <ImagePlus className="h-4 w-4" />
             <span>
               {productId
-                ? "ছবি বা স্ক্রিনশট বেছে নিন (JPG, PNG বা WEBP · সর্বোচ্চ ৪ মেগাবাইট)"
+                ? "ছবি বা স্ক্রিনশট বেছে নিন (JPG, PNG বা WEBP · সর্বোচ্চ ১ মেগাবাইট)"
                 : "আপনার ছবি আপলোড করুন (ঐচ্ছিক · JPG, PNG বা WEBP)"}
             </span>
             <input
@@ -203,6 +206,8 @@ export function ReviewForm({
           )}
         </div>
       </div>
+
+      <TurnstileWidget onToken={setTurnstileToken} />
 
       <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
         {onCancel && (

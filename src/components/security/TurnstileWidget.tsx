@@ -38,6 +38,8 @@ export function TurnstileWidget({
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
+  const onTokenRef = useRef(onToken);
+  onTokenRef.current = onToken;
   const uid = useId();
   const [status, setStatus] = useState<"idle" | "verified" | "error">("idle");
 
@@ -55,15 +57,15 @@ export function TurnstileWidget({
           theme,
           callback: (token: string) => {
             setStatus("verified");
-            onToken(token);
+            onTokenRef.current(token);
           },
           "expired-callback": () => {
             setStatus("idle");
-            onToken("");
+            onTokenRef.current("");
           },
           "error-callback": () => {
             setStatus("error");
-            onToken("");
+            onTokenRef.current("");
           },
         });
       } catch {
@@ -101,7 +103,7 @@ export function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey, size, theme, onToken]);
+  }, [siteKey, size, theme]);
 
   if (!siteKey) {
     return null;

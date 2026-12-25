@@ -5,6 +5,54 @@ export const HONEYPOT_FIELD_NAME = "website_url_confirm";
 export const MAX_IMAGE_UPLOAD_BYTES = 1024 * 1024; // 1 MB (D1-safe data URL)
 
 /**
+ * Allows only relative internal paths (rejects protocol-relative //, backslashes, or schemes).
+ */
+export function isSafeInternalPath(raw: string, fallback = "/"): string {
+  const trimmed = raw.trim();
+  if (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//") &&
+    !trimmed.includes("\\") &&
+    !/[\x00-\x1F\x7F]/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return fallback;
+}
+
+/**
+ * Allows safe relative paths, http(s) URLs, or base64 raster image data URLs (JPG/PNG/WEBP).
+ * Rejects javascript:, data:text/html, data:image/svg+xml, etc.
+ */
+export function isSafeImageUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (/[\x00-\x1F\x7F]/.test(trimmed)) return false;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+    return true;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return true;
+  }
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Allows only http(s) external URLs or empty string.
+ */
+export function isSafeExternalUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed) && !/[\x00-\x1F\x7F]/.test(trimmed)) {
+    return trimmed;
+  }
+  return "";
+}
+
+/**
  * Converts a validated image Buffer into a D1/Workers-safe data URL.
  */
 export function bufferToDataUrl(buffer: Buffer, mime: string): string {

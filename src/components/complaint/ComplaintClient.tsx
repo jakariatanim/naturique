@@ -8,6 +8,7 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { HoneypotField } from "@/components/security/HoneypotField";
+import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { CustomSelect } from "@/components/common/CustomSelect";
 import type { Category, Product, SiteConfig } from "@/types";
 
@@ -34,6 +35,7 @@ export function ComplaintClient({
   const [error, setError] = useState("");
   const [complaintCode, setComplaintCode] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -41,6 +43,13 @@ export function ComplaintClient({
       setPreviewUrl(null);
       return;
     }
+    if (file.size > 1024 * 1024) {
+      setError("ছবির সাইজ সর্বোচ্চ ১ মেগাবাইটের মধ্যে হতে হবে");
+      e.target.value = "";
+      setPreviewUrl(null);
+      return;
+    }
+    setError("");
     const url = URL.createObjectURL(file);
     setPreviewUrl(url);
   };
@@ -50,6 +59,7 @@ export function ComplaintClient({
     setError("");
     const form = event.currentTarget;
     const formData = new FormData(form);
+    formData.set("cf-turnstile-response", turnstileToken);
 
     startTransition(async () => {
       const res = await submitComplaintAction(formData);
@@ -219,7 +229,7 @@ export function ComplaintClient({
                   htmlFor="cmp-image"
                   className="block text-sm font-medium text-forest"
                 >
-                  ছবি বা স্ক্রিনশট আপলোড করুন (ঐচ্ছিক, সর্বোচ্চ ৪ MB)
+                  ছবি বা স্ক্রিনশট আপলোড করুন (ঐচ্ছিক, সর্বোচ্চ ১ MB)
                 </label>
                 <label
                   htmlFor="cmp-image"
@@ -248,6 +258,8 @@ export function ComplaintClient({
                   </div>
                 )}
               </div>
+
+              <TurnstileWidget onToken={setTurnstileToken} />
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button

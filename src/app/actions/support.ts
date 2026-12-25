@@ -54,7 +54,7 @@ export async function submitContactMessageAction(
   let imagePath = "";
   if (file instanceof File && file.size > 0) {
     if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
-      return { ok: false, error: "ছবির সাইজ সর্বোচ্চ ৪ মেগাবাইটের মধ্যে হতে হবে" };
+      return { ok: false, error: "ছবির সাইজ সর্বোচ্চ ১ মেগাবাইটের মধ্যে হতে হবে" };
     }
     const buffer = Buffer.from(await file.arrayBuffer());
     const detected = detectImageFormat(buffer);
@@ -112,7 +112,7 @@ export async function submitComplaintAction(
   let imagePath = "";
   if (file instanceof File && file.size > 0) {
     if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
-      return { ok: false, error: "ছবির সাইজ সর্বোচ্চ ৪ মেগাবাইটের মধ্যে হতে হবে" };
+      return { ok: false, error: "ছবির সাইজ সর্বোচ্চ ১ মেগাবাইটের মধ্যে হতে হবে" };
     }
     const buffer = Buffer.from(await file.arrayBuffer());
     const detected = detectImageFormat(buffer);

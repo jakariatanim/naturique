@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
 import { dbGetCategories, getDb } from "@/lib/db";
 import { serverHasPermission } from "@/lib/permissions-server";
-import { bufferToDataUrl, detectImageFormat } from "@/lib/security";
+import { bufferToDataUrl, detectImageFormat, isSafeImageUrl } from "@/lib/security";
 import type { Category } from "@/types";
 
 const MAX_IMAGE_BYTES = 1024 * 1024; // 1 MB per image (D1-safe)
@@ -193,7 +193,11 @@ export async function createProductAction(formData: FormData): Promise<{
 
   const fallbackThumb = String(formData.get("thumbnail") || "").trim();
   if (finalImages.length === 0) {
-    finalImages = [fallbackThumb || "/images/Organic-food-1.png"];
+    finalImages = [
+      fallbackThumb && isSafeImageUrl(fallbackThumb)
+        ? fallbackThumb
+        : "/images/Organic-food-1.png",
+    ];
   }
   const thumbnail = finalImages[0];
 
@@ -285,7 +289,10 @@ export async function updateProductAction(formData: FormData): Promise<{
     try {
       const parsed = JSON.parse(rawExisting);
       if (Array.isArray(parsed)) {
-        keptImages = parsed.map((u) => String(u)).filter(Boolean).slice(0, MAX_IMAGES);
+        keptImages = parsed
+          .map((u) => String(u).trim())
+          .filter((u) => isSafeImageUrl(u))
+          .slice(0, MAX_IMAGES);
       }
     } catch {
       keptImages = [];

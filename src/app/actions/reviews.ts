@@ -66,7 +66,7 @@ export async function submitReviewAction(
     if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
       return {
         ok: false,
-        error: "ছবির সাইজ সর্বোচ্চ ৪ মেগাবাইট হতে পারবে",
+        error: "ছবির সাইজ সর্বোচ্চ ১ মেগাবাইট হতে পারবে",
       };
     }
     const buffer = Buffer.from(await file.arrayBuffer());

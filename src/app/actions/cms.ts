@@ -7,7 +7,13 @@ import { getDb } from "@/lib/db";
 import { mergeReadyCombos } from "@/lib/combos";
 import { mergeHomeLayout } from "@/lib/home-layout";
 import { serverHasPermission } from "@/lib/permissions-server";
-import { bufferToDataUrl, detectImageFormat, logSecurityEvent } from "@/lib/security";
+import {
+  bufferToDataUrl,
+  detectImageFormat,
+  isSafeImageUrl,
+  isSafeInternalPath,
+  logSecurityEvent,
+} from "@/lib/security";
 
 const MAX_UPLOAD_BYTES = 1024 * 1024;
 
@@ -77,6 +83,9 @@ export async function saveOffersBannerAction(formData: FormData): Promise<{
   );
 
   let nextImage = String(formData.get("offers_banner_image") || "").trim();
+  if (nextImage && !isSafeImageUrl(nextImage)) {
+    nextImage = "";
+  }
   const file = formData.get("offers_banner_file");
   if (file instanceof File && file.size > 0) {
     if (file.size > MAX_UPLOAD_BYTES) {
@@ -96,7 +105,7 @@ export async function saveOffersBannerAction(formData: FormData): Promise<{
   await stmt.run("offers_banner_subtitle", String(formData.get("offers_banner_subtitle") || "").trim());
   await stmt.run("offers_banner_cta", String(formData.get("offers_banner_cta") || "").trim());
   const rawHref = String(formData.get("offers_banner_href") || "/pantry").trim();
-  await stmt.run("offers_banner_href", rawHref.startsWith("/") ? rawHref : "/pantry");
+  await stmt.run("offers_banner_href", isSafeInternalPath(rawHref, "/pantry"));
 
   await logSecurityEvent("offers_banner_updated", admin.email, "Updated special offers banner");
   revalidatePath("/offers");

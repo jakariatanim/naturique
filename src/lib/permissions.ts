@@ -114,7 +114,7 @@ export function normalizeAdminRole(role?: string | null): AdminRole {
   ) {
     return role;
   }
-  return "owner";
+  return "support";
 }
 
 export function hasPermission(

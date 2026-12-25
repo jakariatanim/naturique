@@ -30,6 +30,7 @@ import {
 } from "@/components/address/BdAddressSelector";
 import { CustomerLoginPanel } from "@/components/auth/CustomerLoginPanel";
 import { HoneypotField } from "@/components/security/HoneypotField";
+import { TurnstileWidget } from "@/components/security/TurnstileWidget";
 import { CUSTOM_UNION_OPTION, formatFullBdAddress } from "@/lib/bd-locations";
 import { COMBO_THUMBNAIL } from "@/lib/combos";
 import {
@@ -95,6 +96,7 @@ export function CheckoutClient({
   );
   const [saveAddressLabel, setSaveAddressLabel] = useState("বাসা");
   const [honeypot, setHoneypot] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
 
   const [step, setStep] = useState<CheckoutStep>(1);
   const [customerName, setCustomerName] = useState(
@@ -328,6 +330,7 @@ export function CheckoutClient({
         deliveryArea,
         couponCode: appliedCoupon?.code,
         honeypot,
+        turnstileToken,
         items: items.map((item) => ({
           productId: item.id,
           quantity: item.quantity,
@@ -1407,6 +1410,7 @@ export function CheckoutClient({
                   </div>
 
                   <div className="mt-4 flex flex-col gap-2.5">
+                    <TurnstileWidget onToken={setTurnstileToken} />
                     <div className="group relative">
                       <button
                         type="button"

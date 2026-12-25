@@ -216,12 +216,16 @@ export async function verifyAdminMfaAction(
 
   const user = await db
     .prepare(
-      "SELECT id, email, totp_secret, totp_recovery_codes FROM admin_users WHERE id = ?"
+      "SELECT id, email, is_active, totp_secret, totp_recovery_codes FROM admin_users WHERE id = ?"
     )
-    .get<{ id: number; email: string; totp_secret: string; totp_recovery_codes: string }>(challenge.user_id);
+    .get<{ id: number; email: string; is_active: number; totp_secret: string; totp_recovery_codes: string }>(challenge.user_id);
 
   if (!user) {
     return { ok: false, error: "অ্যাডমিন অ্যাকাউন্ট পাওয়া যায়নি" };
+  }
+  if (Number(user.is_active ?? 1) !== 1) {
+    await db.prepare("DELETE FROM admin_mfa_challenges WHERE token_hash = ?").run(tokenHash);
+    return { ok: false, error: "এই অ্যাকাউন্টটি নিষ্ক্রিয় করা হয়েছে।" };
   }
 
   const isTotpValid = verifyTotpCode(user.totp_secret, cleanCode);

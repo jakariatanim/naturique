@@ -15,14 +15,15 @@ export async function serverHasPermission(
   role: AdminRole | string | undefined,
   permission: AdminPermission
 ): Promise<boolean> {
+  if (
+    role !== "owner" &&
+    role !== "manager" &&
+    role !== "moderator" &&
+    role !== "support"
+  ) {
+    return false;
+  }
+  if (role === "owner") return true;
   const map = await getServerRolePermissions();
-  const normalized: AdminRole =
-    role === "owner" ||
-    role === "manager" ||
-    role === "moderator" ||
-    role === "support"
-      ? role
-      : "owner";
-  if (normalized === "owner") return true;
-  return map[normalized].includes(permission);
+  return map[role].includes(permission);
 }
