@@ -57,7 +57,7 @@ export async function sendCustomerOtpAction(
   }
 
   const rateKey = `otp_send:${phone}`;
-  const rate = checkRateLimit(rateKey, 5, 10);
+  const rate = await checkRateLimit(rateKey, 5, 10);
   if (!rate.allowed) {
     return {
       ok: false,
@@ -70,12 +70,14 @@ export async function sendCustomerOtpAction(
   const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
   const db = getDb();
-  db.prepare("DELETE FROM otp_codes WHERE phone = ?").run(phone);
-  db.prepare(
-    "INSERT INTO otp_codes (phone, code_hash, attempts, expires_at) VALUES (?, ?, 0, ?)"
-  ).run(phone, codeHash, expiresAt);
+  await db.prepare("DELETE FROM otp_codes WHERE phone = ?").run(phone);
+  await db
+    .prepare(
+      "INSERT INTO otp_codes (phone, code_hash, attempts, expires_at) VALUES (?, ?, 0, ?)"
+    )
+    .run(phone, codeHash, expiresAt);
 
-  recordFailedAttempt(rateKey, 5, 10);
+  await recordFailedAttempt(rateKey, 5, 10);
 
   const smsApiKey = process.env.SMS_PROVIDER_API_KEY?.trim();
   if (!smsApiKey) {
@@ -95,7 +97,7 @@ export async function sendCustomerOtpAction(
   }
 
   // Production hook: integrate live BD SMS gateway here using process.env.SMS_PROVIDER_API_KEY
-  logSecurityEvent("otp_sent", phone, "OTP generated for SMS delivery");
+  await logSecurityEvent("otp_sent", phone, "OTP generated for SMS delivery");
   return {
     ok: true,
     phone,
@@ -124,13 +126,11 @@ export async function verifyCustomerOtpAction(
   }
 
   const db = getDb();
-  const row = db
+  const row = await db
     .prepare(
       "SELECT id, code_hash, attempts, expires_at FROM otp_codes WHERE phone = ? ORDER BY id DESC LIMIT 1"
     )
-    .get(phone) as unknown as
-    | { id: number; code_hash: string; attempts: number; expires_at: string }
-    | undefined;
+    .get<{ id: number; code_hash: string; attempts: number; expires_at: string }>(phone);
 
   if (!row || new Date(row.expires_at).getTime() <= Date.now()) {
     return {
@@ -140,7 +140,7 @@ export async function verifyCustomerOtpAction(
   }
 
   if (Number(row.attempts) >= 5) {
-    db.prepare("DELETE FROM otp_codes WHERE id = ?").run(row.id);
+    await db.prepare("DELETE FROM otp_codes WHERE id = ?").run(row.id);
     return {
       ok: false,
       error: "অতিরিক্ত ভুল কোড দেওয়ার কারণে ওটিপি বাতিল হয়েছে। নতুন ওটিপি পাঠান।",
@@ -155,21 +155,21 @@ export async function verifyCustomerOtpAction(
     crypto.timingSafeEqual(candBuf, expectedBuf);
 
   if (!matches) {
-    db.prepare("UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?").run(
-      row.id
-    );
+    await db
+      .prepare("UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?")
+      .run(row.id);
     return { ok: false, error: "ওটিপি কোডটি সঠিক নয়। আবার যাচাই করুন।" };
   }
 
-  db.prepare("DELETE FROM otp_codes WHERE phone = ?").run(phone);
-  clearRateLimit(`otp_send:${phone}`);
+  await db.prepare("DELETE FROM otp_codes WHERE phone = ?").run(phone);
+  await clearRateLimit(`otp_send:${phone}`);
 
-  const customer = upsertCustomerByPhone(phone);
+  const customer = await upsertCustomerByPhone(phone);
   await createCustomerSession(customer.id);
-  logSecurityEvent("customer_otp_login", phone, "Customer logged in via mobile OTP");
+  await logSecurityEvent("customer_otp_login", phone, "Customer logged in via mobile OTP");
 
-  const addresses = dbGetCustomerAddresses(customer.id);
-  const orders = dbGetCustomerOrders(customer.id, customer.phone);
+  const addresses = await dbGetCustomerAddresses(customer.id);
+  const orders = await dbGetCustomerOrders(customer.id, customer.phone);
 
   revalidatePath("/checkout");
   revalidatePath("/profile");
@@ -214,21 +214,21 @@ export async function sandboxSocialLoginAction(input: {
     return { ok: false, error: "সঠিক ইমেইল ঠিকানা লিখুন" };
   }
 
-  const customer = upsertCustomerBySocial({
+  const customer = await upsertCustomerBySocial({
     provider: input.provider,
     name,
     email,
     providerSub: `sandbox_${input.provider}_${sha256Hex(email).slice(0, 12)}`,
   });
   await createCustomerSession(customer.id);
-  logSecurityEvent(
+  await logSecurityEvent(
     "customer_sandbox_social_login",
     email,
     `Sandbox ${input.provider} login (Auth0 env not set)`
   );
 
-  const addresses = dbGetCustomerAddresses(customer.id);
-  const orders = dbGetCustomerOrders(customer.id, customer.phone);
+  const addresses = await dbGetCustomerAddresses(customer.id);
+  const orders = await dbGetCustomerOrders(customer.id, customer.phone);
 
   revalidatePath("/checkout");
   revalidatePath("/profile");
@@ -270,14 +270,16 @@ export async function updateCustomerProfileAction(
 
   const db = getDb();
   try {
-    db.prepare(`
+    await db
+      .prepare(`
       UPDATE customers
       SET name = ?,
           phone = COALESCE(NULLIF(?, ''), phone),
           email = COALESCE(NULLIF(?, ''), email),
           updated_at = datetime('now')
       WHERE id = ?
-    `).run(name, phone, email, current.id);
+    `)
+      .run(name, phone, email, current.id);
   } catch {
     return {
       ok: false,
@@ -318,11 +320,11 @@ export async function saveCustomerAddressAction(
   }
 
   const db = getDb();
-  const countRow = db
+  const countRow = await db
     .prepare(
       "SELECT COUNT(*) as cnt FROM customer_addresses WHERE customer_id = ?"
     )
-    .get(current.id) as { cnt: number } | undefined;
+    .get<{ cnt: number }>(current.id);
 
   if (Number(countRow?.cnt || 0) >= MAX_SAVED_ADDRESSES) {
     return {
@@ -366,12 +368,14 @@ export async function saveCustomerAddressAction(
   const shouldBeDefault =
     Boolean(input.isDefault) || Number(countRow?.cnt || 0) === 0;
   if (shouldBeDefault) {
-    db.prepare(
-      "UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?"
-    ).run(current.id);
+    await db
+      .prepare(
+        "UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?"
+      )
+      .run(current.id);
   }
 
-  const res = db
+  const res = await db
     .prepare(`
       INSERT INTO customer_addresses (
         customer_id, label, recipient_name, phone, division, district, thana,
@@ -393,14 +397,16 @@ export async function saveCustomerAddressAction(
     );
 
   // Also backfill customer profile name/phone if empty
-  db.prepare(`
+  await db
+    .prepare(`
     UPDATE customers
     SET name = CASE WHEN name = '' THEN ? ELSE name END,
         updated_at = datetime('now')
     WHERE id = ?
-  `).run(recipientName, current.id);
+  `)
+    .run(recipientName, current.id);
 
-  const addresses = dbGetCustomerAddresses(current.id);
+  const addresses = await dbGetCustomerAddresses(current.id);
   const created = addresses.find((a) => a.id === Number(res.lastInsertRowid));
 
   revalidatePath("/checkout");
@@ -415,7 +421,7 @@ export async function deleteCustomerAddressAction(
   if (!current) return { ok: false, error: "অনুমতি নেই" };
 
   const db = getDb();
-  const res = db
+  const res = await db
     .prepare("DELETE FROM customer_addresses WHERE id = ? AND customer_id = ?")
     .run(Number(addressId), current.id);
 
@@ -424,16 +430,16 @@ export async function deleteCustomerAddressAction(
   }
 
   // Ensure one remaining address is default if any exist
-  const remaining = dbGetCustomerAddresses(current.id);
+  const remaining = await dbGetCustomerAddresses(current.id);
   if (remaining.length > 0 && !remaining.some((a) => a.is_default)) {
-    db.prepare("UPDATE customer_addresses SET is_default = 1 WHERE id = ?").run(
-      remaining[0].id
-    );
+    await db
+      .prepare("UPDATE customer_addresses SET is_default = 1 WHERE id = ?")
+      .run(remaining[0].id);
   }
 
   revalidatePath("/checkout");
   revalidatePath("/profile");
-  return { ok: true, addresses: dbGetCustomerAddresses(current.id) };
+  return { ok: true, addresses: await dbGetCustomerAddresses(current.id) };
 }
 
 export async function setDefaultCustomerAddressAction(
@@ -443,22 +449,24 @@ export async function setDefaultCustomerAddressAction(
   if (!current) return { ok: false, error: "অনুমতি নেই" };
 
   const db = getDb();
-  const target = db
+  const target = await db
     .prepare("SELECT id FROM customer_addresses WHERE id = ? AND customer_id = ?")
-    .get(Number(addressId), current.id) as { id: number } | undefined;
+    .get<{ id: number }>(Number(addressId), current.id);
 
   if (!target) {
     return { ok: false, error: "ঠিকানাটি খুঁজে পাওয়া যায়নি" };
   }
 
-  db.prepare(
-    "UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?"
-  ).run(current.id);
-  db.prepare("UPDATE customer_addresses SET is_default = 1 WHERE id = ?").run(
-    target.id
-  );
+  await db
+    .prepare(
+      "UPDATE customer_addresses SET is_default = 0 WHERE customer_id = ?"
+    )
+    .run(current.id);
+  await db
+    .prepare("UPDATE customer_addresses SET is_default = 1 WHERE id = ?")
+    .run(target.id);
 
   revalidatePath("/checkout");
   revalidatePath("/profile");
-  return { ok: true, addresses: dbGetCustomerAddresses(current.id) };
+  return { ok: true, addresses: await dbGetCustomerAddresses(current.id) };
 }

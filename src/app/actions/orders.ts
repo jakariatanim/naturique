@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getCurrentCustomer } from "@/lib/customer-auth";
+import { serverHasPermission } from "@/lib/permissions-server";
 import { dbGetSettings, getDb } from "@/lib/db";
 import {
   isHoneypotTriggered,
@@ -96,7 +97,7 @@ export async function createOrderAction(
   }
 
   const db = getDb();
-  const settings = dbGetSettings();
+  const settings = await dbGetSettings();
   const baseDeliveryCharge =
     deliveryArea === "inside_dhaka"
       ? Number(settings.delivery_inside_dhaka || 80)
@@ -166,17 +167,15 @@ export async function createOrderAction(
         if (!Number.isFinite(compQty) || compQty < 1 || compQty > 99) {
           return { ok: false, error: "কাস্টম কম্বোর পণ্যের পরিমাণ সঠিক নয়" };
         }
-        const compRow = getProductStmt.get(Number(comp.productId)) as unknown as
-          | {
-              id: number;
-              name: string;
-              price: number;
-              regular_price: number;
-              in_stock: number;
-              thumbnail: string;
-              category_name: string;
-            }
-          | undefined;
+        const compRow = await getProductStmt.get<{
+          id: number;
+          name: string;
+          price: number;
+          regular_price: number;
+          in_stock: number;
+          thumbnail: string;
+          category_name: string;
+        }>(Number(comp.productId));
         if (!compRow) {
           return {
             ok: false,
@@ -217,21 +216,19 @@ export async function createOrderAction(
     }
 
     // 3. Regular products — authoritative SQLite lookup + variant pricing
-    const row = getProductStmt.get(productId) as unknown as
-      | {
-          id: number;
-          name: string;
-          slug: string;
-          price: number;
-          regular_price: number;
-          on_sale: number;
-          discount_percent: number;
-          in_stock: number;
-          thumbnail: string;
-          category_slug: string;
-          category_name: string;
-        }
-      | undefined;
+    const row = await getProductStmt.get<{
+      id: number;
+      name: string;
+      slug: string;
+      price: number;
+      regular_price: number;
+      on_sale: number;
+      discount_percent: number;
+      in_stock: number;
+      thumbnail: string;
+      category_slug: string;
+      category_name: string;
+    }>(productId);
     if (!row) {
       return { ok: false, error: "একটি পণ্য ডাটাবেসে পাওয়া যায়নি" };
     }
@@ -302,7 +299,7 @@ export async function createOrderAction(
   const total = Math.max(0, subtotal - discountAmount) + deliveryCharge;
   const orderCode = `NTQ-${crypto.randomInt(100000, 999999)}`;
 
-  const result = db
+  const result = await db
     .prepare(`
       INSERT INTO orders (
         order_code, customer_id, customer_name, phone, address, note,
@@ -332,7 +329,7 @@ export async function createOrderAction(
   `);
 
   for (const item of verifiedItems) {
-    insertItemStmt.run(
+    await insertItemStmt.run(
       orderId,
       item.id,
       item.name,
@@ -369,14 +366,16 @@ export async function updateOrderStatusAction(
   status: string
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "orders:update"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   if (!(VALID_STATUSES as readonly string[]).includes(status)) {
     return { ok: false, error: "অবৈধ স্ট্যাটাস" };
   }
 
   const db = getDb();
-  db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(
+  await db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(
     status,
     Number(orderId)
   );

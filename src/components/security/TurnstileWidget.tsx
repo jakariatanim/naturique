@@ -32,7 +32,7 @@ const SCRIPT_ID = "cf-turnstile-script";
 
 export function TurnstileWidget({
   onToken,
-  size = "normal",
+  size = "invisible",
   theme = "light",
 }: TurnstileWidgetProps) {
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";

@@ -7,15 +7,17 @@ import { ProfileClient } from "@/components/profile/ProfileClient";
 export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
   const customer = await getCurrentCustomer();
   const auth0 = getAuth0Config();
 
-  const addresses = customer ? dbGetCustomerAddresses(customer.id) : [];
+  const addresses = customer
+    ? await dbGetCustomerAddresses(customer.id)
+    : [];
   const orders = customer
-    ? dbGetCustomerOrders(customer.id, customer.phone)
+    ? await dbGetCustomerOrders(customer.id, customer.phone)
     : [];
 
   return (

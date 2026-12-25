@@ -6,11 +6,11 @@ import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 
 export const dynamic = "force-dynamic";
 
-export default function ReturnPolicyPage() {
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
-  const settings = dbGetSettings();
+export default async function ReturnPolicyPage() {
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
+  const settings = await dbGetSettings();
 
   return (
     <div className="flex min-h-screen flex-col bg-linen text-forest">

@@ -1,16 +1,14 @@
 "use server";
 
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
 import { dbGetCategories, getDb } from "@/lib/db";
-import { detectImageFormat } from "@/lib/security";
+import { serverHasPermission } from "@/lib/permissions-server";
+import { bufferToDataUrl, detectImageFormat } from "@/lib/security";
 import type { Category } from "@/types";
 
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "products");
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB per image
+const MAX_IMAGE_BYTES = 1024 * 1024; // 1 MB per image (D1-safe)
 const MAX_IMAGES = 3;
 
 async function saveUploadedProductImages(
@@ -20,7 +18,7 @@ async function saveUploadedProductImages(
   for (const file of files) {
     if (!file || file.size === 0) continue;
     if (file.size > MAX_IMAGE_BYTES) {
-      return { ok: false, error: "প্রতিটি ছবির সাইজ সর্বোচ্চ ৪ মেগাবাইট হতে পারবে" };
+      return { ok: false, error: "প্রতিটি ছবির সাইজ সর্বোচ্চ ১ মেগাবাইট হতে পারবে" };
     }
     const buffer = Buffer.from(await file.arrayBuffer());
     const fmt = detectImageFormat(buffer);
@@ -30,10 +28,7 @@ async function saveUploadedProductImages(
         error: "শুধু আসল JPG, PNG অথবা WEBP ছবি আপলোড করা যাবে",
       };
     }
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-    const filename = `${crypto.randomUUID()}${fmt.ext}`;
-    fs.writeFileSync(path.join(UPLOAD_DIR, filename), buffer);
-    urls.push(`/uploads/products/${filename}`);
+    urls.push(bufferToDataUrl(buffer, fmt.mime));
   }
   return { ok: true, urls };
 }
@@ -52,7 +47,9 @@ export async function createCategoryAction(
   rawName: string
 ): Promise<{ ok: boolean; error?: string; category?: Category; categories?: Category[] }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "products:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const name = String(rawName || "").trim();
   if (name.length < 2) {
@@ -60,15 +57,15 @@ export async function createCategoryAction(
   }
 
   const db = getDb();
-  const existing = db
+  const existing = await db
     .prepare("SELECT id, name, slug, count, image FROM categories WHERE name = ?")
-    .get(name) as unknown as Category | undefined;
+    .get<Category>(name);
   if (existing) {
-    return { ok: true, category: existing, categories: dbGetCategories() };
+    return { ok: true, category: existing, categories: await dbGetCategories() };
   }
 
   let slug = slugifyCategory(name);
-  const slugConflict = db
+  const slugConflict = await db
     .prepare("SELECT id FROM categories WHERE slug = ?")
     .get(slug);
   if (slugConflict) {
@@ -76,7 +73,7 @@ export async function createCategoryAction(
   }
 
   const defaultImg = "/images/naturique-collection.jpg";
-  const result = db
+  const result = await db
     .prepare("INSERT INTO categories (name, slug, count, image) VALUES (?, ?, 0, ?)")
     .run(name, slug, defaultImg);
 
@@ -91,7 +88,7 @@ export async function createCategoryAction(
   revalidatePath("/");
   revalidatePath("/shop");
   revalidatePath("/admin");
-  return { ok: true, category: created, categories: dbGetCategories() };
+  return { ok: true, category: created, categories: await dbGetCategories() };
 }
 
 function parseVariantsJson(raw: string): string {
@@ -156,7 +153,9 @@ export async function createProductAction(formData: FormData): Promise<{
   error?: string;
 }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "products:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const name = String(formData.get("name") || "").trim();
   const price = Math.floor(Number(formData.get("price")));
@@ -199,9 +198,9 @@ export async function createProductAction(formData: FormData): Promise<{
   const thumbnail = finalImages[0];
 
   const db = getDb();
-  const cat = db
+  const cat = await db
     .prepare("SELECT name FROM categories WHERE slug = ?")
-    .get(categorySlug) as unknown as { name: string } | undefined;
+    .get<{ name: string }>(categorySlug);
 
   const categoryName = cat?.name || categorySlug;
   const safeRegular = regularPrice >= price ? regularPrice : price;
@@ -214,13 +213,15 @@ export async function createProductAction(formData: FormData): Promise<{
     name.toLowerCase().replace(/[^a-z0-9\u0980-\u09ff]+/g, "-").slice(0, 60) ||
     `prod-${Date.now()}`;
 
-  db.prepare(`
+  await db
+    .prepare(`
     INSERT INTO products (
       name, slug, price, regular_price, on_sale, discount_percent,
       category_slug, category_name, thumbnail, images_json,
       in_stock, cost_price, short_description, description, variants_json, trust_meta_json
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
+  `)
+    .run(
     name,
     slug,
     price,
@@ -252,7 +253,9 @@ export async function updateProductAction(formData: FormData): Promise<{
   error?: string;
 }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "products:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const productId = Number(formData.get("id"));
   const name = String(formData.get("name") || "").trim();
@@ -302,9 +305,9 @@ export async function updateProductAction(formData: FormData): Promise<{
   }
 
   const db = getDb();
-  const existing = db
+  const existing = await db
     .prepare("SELECT thumbnail, images_json FROM products WHERE id = ?")
-    .get(productId) as unknown as { thumbnail: string; images_json: string } | undefined;
+    .get<{ thumbnail: string; images_json: string }>(productId);
   if (!existing) return { ok: false, error: "পণ্য পাওয়া যায়নি" };
 
   if (keptImages.length === 0) {
@@ -312,9 +315,9 @@ export async function updateProductAction(formData: FormData): Promise<{
   }
   const thumbnail = keptImages[0];
 
-  const cat = db
+  const cat = await db
     .prepare("SELECT name FROM categories WHERE slug = ?")
-    .get(categorySlug) as unknown as { name: string } | undefined;
+    .get<{ name: string }>(categorySlug);
   const categoryName = cat?.name || categorySlug;
 
   const safeRegular = regularPrice >= price ? regularPrice : price;
@@ -324,14 +327,16 @@ export async function updateProductAction(formData: FormData): Promise<{
       ? Math.round(((safeRegular - price) / safeRegular) * 100)
       : 0;
 
-  db.prepare(`
+  await db
+    .prepare(`
     UPDATE products
     SET name = ?, price = ?, regular_price = ?, on_sale = ?, discount_percent = ?,
         category_slug = ?, category_name = ?, thumbnail = ?, images_json = ?,
         in_stock = ?, cost_price = ?, short_description = ?, description = ?,
         variants_json = ?, trust_meta_json = ?
     WHERE id = ?
-  `).run(
+  `)
+    .run(
     name,
     price,
     safeRegular,
@@ -365,7 +370,9 @@ export async function updateProductPriceStockAction(
   inStock: boolean
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "products:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const safePrice = Math.floor(Number(price));
   if (!Number.isFinite(safePrice) || safePrice <= 0) {
@@ -373,9 +380,9 @@ export async function updateProductPriceStockAction(
   }
 
   const db = getDb();
-  const existing = db
+  const existing = await db
     .prepare("SELECT regular_price FROM products WHERE id = ?")
-    .get(Number(productId)) as unknown as { regular_price: number } | undefined;
+    .get<{ regular_price: number }>(Number(productId));
   if (!existing) return { ok: false, error: "পণ্য পাওয়া যায়নি" };
 
   const regular = Math.max(existing.regular_price, safePrice);
@@ -383,11 +390,13 @@ export async function updateProductPriceStockAction(
   const discount =
     regular > safePrice ? Math.round(((regular - safePrice) / regular) * 100) : 0;
 
-  db.prepare(`
+  await db
+    .prepare(`
     UPDATE products
     SET price = ?, regular_price = ?, on_sale = ?, discount_percent = ?, in_stock = ?
     WHERE id = ?
-  `).run(safePrice, regular, onSale, discount, inStock ? 1 : 0, Number(productId));
+  `)
+    .run(safePrice, regular, onSale, discount, inStock ? 1 : 0, Number(productId));
 
   revalidatePath("/");
   revalidatePath("/shop");
@@ -400,10 +409,12 @@ export async function deleteProductAction(
   productId: number
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "products:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const db = getDb();
-  db.prepare("DELETE FROM products WHERE id = ?").run(Number(productId));
+  await db.prepare("DELETE FROM products WHERE id = ?").run(Number(productId));
   revalidatePath("/");
   revalidatePath("/shop");
   revalidatePath("/offers");

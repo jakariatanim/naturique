@@ -1,23 +1,20 @@
 "use server";
 
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { getCurrentAdmin, hashPassword } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import {
   PERMISSION_LABELS,
-  hasPermission,
   mergeRolePermissions,
   normalizeAdminRole,
   type AdminPermission,
   type AdminRole,
 } from "@/lib/permissions";
-import { detectImageFormat, logSecurityEvent } from "@/lib/security";
+import { serverHasPermission } from "@/lib/permissions-server";
+import { bufferToDataUrl, detectImageFormat, logSecurityEvent } from "@/lib/security";
 
-const AVATAR_UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "avatars");
-const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
+const MAX_AVATAR_BYTES = 1024 * 1024;
 
 export async function updateOwnAdminProfileAction(formData: FormData): Promise<{
   ok: boolean;
@@ -39,25 +36,24 @@ export async function updateOwnAdminProfileAction(formData: FormData): Promise<{
   let nextAvatarUrl = admin.avatar_url || "";
   if (avatarFile instanceof File && avatarFile.size > 0) {
     if (avatarFile.size > MAX_AVATAR_BYTES) {
-      return { ok: false, error: "প্রোফাইল ছবি ৪ MB-এর বেশি হতে পারবে না" };
+      return { ok: false, error: "প্রোফাইল ছবি ১ MB-এর বেশি হতে পারবে না" };
     }
     const buffer = Buffer.from(await avatarFile.arrayBuffer());
     const fmt = detectImageFormat(buffer);
     if (!fmt) {
       return { ok: false, error: "শুধু JPG, PNG বা WebP ছবি আপলোড করুন" };
     }
-    fs.mkdirSync(AVATAR_UPLOAD_DIR, { recursive: true });
-    const filename = `staff-${admin.id}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}.${fmt.ext}`;
-    fs.writeFileSync(path.join(AVATAR_UPLOAD_DIR, filename), buffer);
-    nextAvatarUrl = `/uploads/avatars/${filename}`;
+    nextAvatarUrl = bufferToDataUrl(buffer, fmt.mime);
   }
 
   const db = getDb();
-  db.prepare(
-    "UPDATE admin_users SET name = ?, bio = ?, avatar_url = ? WHERE id = ?"
-  ).run(name, bio, nextAvatarUrl, admin.id);
+  await db
+    .prepare(
+      "UPDATE admin_users SET name = ?, bio = ?, avatar_url = ? WHERE id = ?"
+    )
+    .run(name, bio, nextAvatarUrl, admin.id);
 
-  logSecurityEvent("profile_updated", admin.email, "Updated staff profile & avatar");
+  await logSecurityEvent("profile_updated", admin.email, "Updated staff profile & avatar");
   revalidatePath("/admin");
   return { ok: true };
 }
@@ -67,7 +63,7 @@ export async function createStaffUserAction(formData: FormData): Promise<{
   error?: string;
 }> {
   const admin = await getCurrentAdmin();
-  if (!admin || !hasPermission(admin.role, "staff:manage")) {
+  if (!admin || !(await serverHasPermission(admin.role, "staff:manage"))) {
     return { ok: false, error: "শুধুমাত্র মালিক (Owner) নতুন কর্মী যোগ করতে পারবেন" };
   }
 
@@ -89,7 +85,7 @@ export async function createStaffUserAction(formData: FormData): Promise<{
   }
 
   const db = getDb();
-  const existing = db
+  const existing = await db
     .prepare("SELECT id FROM admin_users WHERE email = ?")
     .get(email);
   if (existing) {
@@ -99,12 +95,14 @@ export async function createStaffUserAction(formData: FormData): Promise<{
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = hashPassword(password, salt);
 
-  db.prepare(
-    `INSERT INTO admin_users (email, name, role, is_active, password_hash, salt)
-     VALUES (?, ?, ?, 1, ?, ?)`
-  ).run(email, name, role, passwordHash, salt);
+  await db
+    .prepare(
+      `INSERT INTO admin_users (email, name, role, is_active, password_hash, salt)
+       VALUES (?, ?, ?, 1, ?, ?)`
+    )
+    .run(email, name, role, passwordHash, salt);
 
-  logSecurityEvent(
+  await logSecurityEvent(
     "staff_created",
     admin.email,
     `Added ${email} as ${role}`
@@ -119,7 +117,7 @@ export async function updateStaffRoleAction(
   roleInput: AdminRole
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin || !hasPermission(admin.role, "staff:manage")) {
+  if (!admin || !(await serverHasPermission(admin.role, "staff:manage"))) {
     return { ok: false, error: "অনুমতি নেই" };
   }
 
@@ -129,18 +127,18 @@ export async function updateStaffRoleAction(
   }
 
   const db = getDb();
-  const target = db
+  const target = await db
     .prepare("SELECT id, email, role FROM admin_users WHERE id = ?")
-    .get(Number(staffId)) as { id: number; email: string; role: string } | undefined;
+    .get<{ id: number; email: string; role: string }>(Number(staffId));
   if (!target) {
     return { ok: false, error: "ব্যবহারকারী পাওয়া যায়নি" };
   }
 
-  db.prepare("UPDATE admin_users SET role = ? WHERE id = ?").run(
+  await db.prepare("UPDATE admin_users SET role = ? WHERE id = ?").run(
     role,
     Number(staffId)
   );
-  logSecurityEvent(
+  await logSecurityEvent(
     "staff_role_updated",
     admin.email,
     `Changed ${target.email} role from ${target.role} to ${role}`
@@ -155,7 +153,7 @@ export async function toggleStaffActiveAction(
   active: boolean
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin || !hasPermission(admin.role, "staff:manage")) {
+  if (!admin || !(await serverHasPermission(admin.role, "staff:manage"))) {
     return { ok: false, error: "অনুমতি নেই" };
   }
 
@@ -164,22 +162,22 @@ export async function toggleStaffActiveAction(
   }
 
   const db = getDb();
-  const target = db
+  const target = await db
     .prepare("SELECT id, email FROM admin_users WHERE id = ?")
-    .get(Number(staffId)) as { id: number; email: string } | undefined;
+    .get<{ id: number; email: string }>(Number(staffId));
   if (!target) {
     return { ok: false, error: "ব্যবহারকারী পাওয়া যায়নি" };
   }
 
-  db.prepare("UPDATE admin_users SET is_active = ? WHERE id = ?").run(
+  await db.prepare("UPDATE admin_users SET is_active = ? WHERE id = ?").run(
     active ? 1 : 0,
     Number(staffId)
   );
   if (!active) {
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(Number(staffId));
+    await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(Number(staffId));
   }
 
-  logSecurityEvent(
+  await logSecurityEvent(
     active ? "staff_enabled" : "staff_disabled",
     admin.email,
     `${active ? "Enabled" : "Disabled"} ${target.email}`
@@ -193,7 +191,7 @@ export async function deleteStaffUserAction(
   staffId: number
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin || !hasPermission(admin.role, "staff:manage")) {
+  if (!admin || !(await serverHasPermission(admin.role, "staff:manage"))) {
     return { ok: false, error: "অনুমতি নেই" };
   }
 
@@ -202,17 +200,17 @@ export async function deleteStaffUserAction(
   }
 
   const db = getDb();
-  const target = db
+  const target = await db
     .prepare("SELECT id, email, role FROM admin_users WHERE id = ?")
-    .get(Number(staffId)) as { id: number; email: string; role: string } | undefined;
+    .get<{ id: number; email: string; role: string }>(Number(staffId));
   if (!target) {
     return { ok: false, error: "ব্যবহারকারী পাওয়া যায়নি" };
   }
 
-  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(Number(staffId));
-  db.prepare("DELETE FROM admin_users WHERE id = ?").run(Number(staffId));
+  await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(Number(staffId));
+  await db.prepare("DELETE FROM admin_users WHERE id = ?").run(Number(staffId));
 
-  logSecurityEvent("staff_deleted", admin.email, `Deleted ${target.email}`);
+  await logSecurityEvent("staff_deleted", admin.email, `Deleted ${target.email}`);
 
   revalidatePath("/admin");
   return { ok: true };
@@ -237,9 +235,9 @@ export async function toggleRolePermissionAction(
   }
 
   const db = getDb();
-  const row = db
+  const row = await db
     .prepare("SELECT value FROM site_settings WHERE key = 'role_permissions_json'")
-    .get() as { value: string } | undefined;
+    .get<{ value: string }>();
   const currentMap = mergeRolePermissions(row?.value);
   const nextSet = new Set<AdminPermission>(currentMap[role]);
   if (allowed) {
@@ -250,12 +248,14 @@ export async function toggleRolePermissionAction(
   currentMap[role] = Array.from(nextSet);
 
   const permissionsJson = JSON.stringify(currentMap);
-  db.prepare(
-    `INSERT INTO site_settings (key, value) VALUES ('role_permissions_json', ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-  ).run(permissionsJson);
+  await db
+    .prepare(
+      `INSERT INTO site_settings (key, value) VALUES ('role_permissions_json', ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+    )
+    .run(permissionsJson);
 
-  logSecurityEvent(
+  await logSecurityEvent(
     "role_permission_updated",
     admin.email,
     `${allowed ? "Granted" : "Revoked"} ${permission} for ${role}`
@@ -276,12 +276,14 @@ export async function saveRolePermissionsAction(
   const permissionsJson = JSON.stringify(safeMap);
 
   const db = getDb();
-  db.prepare(
-    `INSERT INTO site_settings (key, value) VALUES ('role_permissions_json', ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-  ).run(permissionsJson);
+  await db
+    .prepare(
+      `INSERT INTO site_settings (key, value) VALUES ('role_permissions_json', ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+    )
+    .run(permissionsJson);
 
-  logSecurityEvent(
+  await logSecurityEvent(
     "role_permissions_saved",
     admin.email,
     "Updated role permission matrix"

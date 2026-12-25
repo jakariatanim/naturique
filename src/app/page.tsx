@@ -4,12 +4,12 @@ import { HomeClient } from "@/components/home/HomeClient";
 
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
-  const initialReviews = dbGetApprovedHomeReviews(6);
-  const settings = dbGetSettings();
+export default async function HomePage() {
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
+  const initialReviews = await dbGetApprovedHomeReviews(6);
+  const settings = await dbGetSettings();
 
   return (
     <HomeClient

@@ -1,12 +1,12 @@
 "use server";
 
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { serverHasPermission } from "@/lib/permissions-server";
 import {
+  bufferToDataUrl,
   detectImageFormat,
   HONEYPOT_FIELD_NAME,
   isHoneypotTriggered,
@@ -14,9 +14,6 @@ import {
   sanitizeText,
   verifyTurnstileToken,
 } from "@/lib/security";
-
-const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "complaints");
-const MESSAGES_UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "messages");
 
 export interface SupportActionResult {
   ok: boolean;
@@ -67,17 +64,16 @@ export async function submitContactMessageAction(
         error: "অবৈধ ফাইল! শুধুমাত্র আসল JPG, PNG অথবা WEBP ছবি আপলোড করা যাবে",
       };
     }
-    fs.mkdirSync(MESSAGES_UPLOAD_DIR, { recursive: true });
-    const filename = `${crypto.randomUUID()}${detected.ext}`;
-    fs.writeFileSync(path.join(MESSAGES_UPLOAD_DIR, filename), buffer);
-    imagePath = `/uploads/messages/${filename}`;
+    imagePath = bufferToDataUrl(buffer, detected.mime);
   }
 
   const db = getDb();
-  db.prepare(`
+  await db
+    .prepare(`
     INSERT INTO contact_messages (name, phone, email, subject, message, image_path, status)
     VALUES (?, ?, ?, ?, ?, ?, 'new')
-  `).run(name, phone, email, subject, message, imagePath);
+  `)
+    .run(name, phone, email, subject, message, imagePath);
 
   revalidatePath("/admin");
   return { ok: true };
@@ -126,20 +122,18 @@ export async function submitComplaintAction(
         error: "অবৈধ ফাইল! শুধুমাত্র আসল JPG, PNG অথবা WEBP ছবি আপলোড করা যাবে",
       };
     }
-    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-    const filename = `${crypto.randomUUID()}${detected.ext}`;
-    const fullPath = path.join(UPLOAD_DIR, filename);
-    fs.writeFileSync(fullPath, buffer);
-    imagePath = `/uploads/complaints/${filename}`;
+    imagePath = bufferToDataUrl(buffer, detected.mime);
   }
 
   const complaintCode = `CMP-${crypto.randomInt(100000, 999999)}`;
   const db = getDb();
-  db.prepare(`
+  await db
+    .prepare(`
     INSERT INTO complaints (
       complaint_code, name, phone, order_code, category, details, image_path, status
     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
-  `).run(complaintCode, name, phone, orderCode, category, details, imagePath);
+  `)
+    .run(complaintCode, name, phone, orderCode, category, details, imagePath);
 
   revalidatePath("/admin");
   return { ok: true, code: complaintCode };
@@ -150,13 +144,15 @@ export async function updateContactMessageStatusAction(
   status: string
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "messages:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   if (!["new", "read", "replied"].includes(status)) {
     return { ok: false, error: "অবৈধ স্ট্যাটাস" };
   }
   const db = getDb();
-  db.prepare("UPDATE contact_messages SET status = ? WHERE id = ?").run(
+  await db.prepare("UPDATE contact_messages SET status = ? WHERE id = ?").run(
     status,
     Number(messageId)
   );
@@ -169,13 +165,15 @@ export async function updateComplaintStatusAction(
   status: string
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "complaints:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   if (!["pending", "reviewing", "resolved"].includes(status)) {
     return { ok: false, error: "অবৈধ স্ট্যাটাস" };
   }
   const db = getDb();
-  db.prepare("UPDATE complaints SET status = ? WHERE id = ?").run(
+  await db.prepare("UPDATE complaints SET status = ? WHERE id = ?").run(
     status,
     Number(complaintId)
   );
@@ -187,10 +185,12 @@ export async function deleteContactMessageAction(
   messageId: number
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "messages:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const db = getDb();
-  db.prepare("DELETE FROM contact_messages WHERE id = ?").run(Number(messageId));
+  await db.prepare("DELETE FROM contact_messages WHERE id = ?").run(Number(messageId));
   revalidatePath("/admin");
   return { ok: true };
 }
@@ -201,10 +201,12 @@ export async function pruneOldContactMessagesAction(): Promise<{
   error?: string;
 }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "messages:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const db = getDb();
-  const res = db
+  const res = await db
     .prepare(
       "DELETE FROM contact_messages WHERE datetime(created_at) < datetime('now', '-30 days')"
     )
@@ -217,10 +219,12 @@ export async function deleteComplaintAction(
   complaintId: number
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "complaints:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const db = getDb();
-  db.prepare("DELETE FROM complaints WHERE id = ?").run(Number(complaintId));
+  await db.prepare("DELETE FROM complaints WHERE id = ?").run(Number(complaintId));
   revalidatePath("/admin");
   return { ok: true };
 }
@@ -231,10 +235,12 @@ export async function pruneOldComplaintsAction(): Promise<{
   error?: string;
 }> {
   const admin = await getCurrentAdmin();
-  if (!admin) return { ok: false, error: "অনুমতি নেই" };
+  if (!admin || !(await serverHasPermission(admin.role, "complaints:manage"))) {
+    return { ok: false, error: "অনুমতি নেই" };
+  }
 
   const db = getDb();
-  const res = db
+  const res = await db
     .prepare(
       "DELETE FROM complaints WHERE status = 'resolved' AND datetime(created_at) < datetime('now', '-30 days')"
     )

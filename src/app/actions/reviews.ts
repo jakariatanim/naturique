@@ -1,12 +1,11 @@
 "use server";
 
-import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getDb, type ReviewRecord } from "@/lib/db";
+import { serverHasPermission } from "@/lib/permissions-server";
 import {
+  bufferToDataUrl,
   detectImageFormat,
   HONEYPOT_FIELD_NAME,
   isHoneypotTriggered,
@@ -78,16 +77,11 @@ export async function submitReviewAction(
         error: "অবৈধ ফাইল! শুধু আসল JPG, PNG অথবা WEBP ছবি আপলোড করা যাবে",
       };
     }
-    const uploadDir = path.join(process.cwd(), "public", "uploads", "reviews");
-    fs.mkdirSync(uploadDir, { recursive: true });
-    const filename = `${crypto.randomUUID()}${detected.ext}`;
-    const targetPath = path.join(uploadDir, filename);
-    fs.writeFileSync(targetPath, buffer);
-    imagePath = `/uploads/reviews/${filename}`;
+    imagePath = bufferToDataUrl(buffer, detected.mime);
   }
 
   const db = getDb();
-  const result = db
+  const result = await db
     .prepare(`
       INSERT INTO reviews (
         product_id, product_name, customer_name, location, rating, comment, image_path, status
@@ -131,12 +125,12 @@ export async function updateReviewStatusAction(
   status: string
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) {
+  if (!admin || !(await serverHasPermission(admin.role, "reviews:manage"))) {
     return { ok: false, error: "অনুমতি নেই" };
   }
   const safeStatus = status === "hidden" ? "hidden" : "approved";
   const db = getDb();
-  db.prepare("UPDATE reviews SET status = ? WHERE id = ?").run(
+  await db.prepare("UPDATE reviews SET status = ? WHERE id = ?").run(
     safeStatus,
     Number(reviewId)
   );
@@ -149,11 +143,11 @@ export async function deleteReviewAction(
   reviewId: number
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin) {
+  if (!admin || !(await serverHasPermission(admin.role, "reviews:manage"))) {
     return { ok: false, error: "অনুমতি নেই" };
   }
   const db = getDb();
-  db.prepare("DELETE FROM reviews WHERE id = ?").run(Number(reviewId));
+  await db.prepare("DELETE FROM reviews WHERE id = ?").run(Number(reviewId));
   revalidatePath("/");
   revalidatePath("/admin");
   return { ok: true };

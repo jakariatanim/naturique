@@ -24,27 +24,35 @@ export default async function AdminPage() {
     redirect("/admin/login");
   }
 
-  const settings = dbGetSettings();
+  const settings = await dbGetSettings();
   const customPerms = mergeRolePermissions(settings.role_permissions_json);
-  const orders = hasPermission(admin.role, "orders:view", customPerms) ? dbGetOrders() : [];
-  const products = hasPermission(admin.role, "products:view", customPerms) ? dbGetProducts() : [];
-  const categories = dbGetCategories();
+  const orders = hasPermission(admin.role, "orders:view", customPerms)
+    ? await dbGetOrders()
+    : [];
+  const products = hasPermission(admin.role, "products:view", customPerms)
+    ? await dbGetProducts()
+    : [];
+  const categories = await dbGetCategories();
   const contactMessages = hasPermission(admin.role, "messages:manage", customPerms)
-    ? dbGetContactMessages()
+    ? await dbGetContactMessages()
     : [];
   const complaints = hasPermission(admin.role, "complaints:manage", customPerms)
-    ? dbGetComplaints()
+    ? await dbGetComplaints()
     : [];
-  const reviews = hasPermission(admin.role, "reviews:manage", customPerms) ? dbGetReviews() : [];
-  const coupons = hasPermission(admin.role, "coupons:manage", customPerms) ? dbGetCoupons() : [];
+  const reviews = hasPermission(admin.role, "reviews:manage", customPerms)
+    ? await dbGetReviews()
+    : [];
+  const coupons = hasPermission(admin.role, "coupons:manage", customPerms)
+    ? await dbGetCoupons()
+    : [];
   const securityLogs = hasPermission(admin.role, "security:view", customPerms)
-    ? dbGetSecurityLogs(25)
+    ? await dbGetSecurityLogs(25)
     : [];
   const staffUsers = hasPermission(admin.role, "staff:manage", customPerms)
-    ? dbGetStaffUsers()
+    ? await dbGetStaffUsers()
     : [];
   const customers = hasPermission(admin.role, "orders:view", customPerms)
-    ? dbGetAdminCustomers()
+    ? await dbGetAdminCustomers()
     : [];
 
   return (

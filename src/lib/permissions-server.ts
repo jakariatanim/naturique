@@ -6,16 +6,16 @@ import {
   type RolePermissionsMap,
 } from "@/lib/permissions";
 
-export function getServerRolePermissions(): RolePermissionsMap {
-  const settings = dbGetSettings();
+export async function getServerRolePermissions(): Promise<RolePermissionsMap> {
+  const settings = await dbGetSettings();
   return mergeRolePermissions(settings.role_permissions_json);
 }
 
-export function serverHasPermission(
+export async function serverHasPermission(
   role: AdminRole | string | undefined,
   permission: AdminPermission
-): boolean {
-  const map = getServerRolePermissions();
+): Promise<boolean> {
+  const map = await getServerRolePermissions();
   const normalized: AdminRole =
     role === "owner" ||
     role === "manager" ||

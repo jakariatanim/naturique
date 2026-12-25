@@ -53,7 +53,7 @@ export async function trackOrderAction(
   }
 
   const rateKey = `track_order:${orderCode}`;
-  const rate = checkRateLimit(rateKey, 10, 15);
+  const rate = await checkRateLimit(rateKey, 10, 15);
   if (!rate.allowed) {
     return {
       ok: false,
@@ -62,32 +62,32 @@ export async function trackOrderAction(
   }
 
   const db = getDb();
-  const row = db
+  const row = await db
     .prepare(
       "SELECT * FROM orders WHERE UPPER(order_code) = ? ORDER BY id DESC LIMIT 1"
     )
-    .get(orderCode) as Record<string, unknown> | undefined;
+    .get<Record<string, unknown>>(orderCode);
 
   if (!row) {
-    recordFailedAttempt(rateKey, 10, 15);
+    await recordFailedAttempt(rateKey, 10, 15);
     return { ok: false, error: "এই অর্ডার কোডটি খুঁজে পাওয়া যায়নি" };
   }
 
   const storedPhone = normalizeBdPhone(String(row.phone || ""));
   if (storedPhone !== phone) {
-    recordFailedAttempt(rateKey, 10, 15);
+    await recordFailedAttempt(rateKey, 10, 15);
     return {
       ok: false,
       error: "অর্ডার কোড ও মোবাইল নম্বর মিলেনি। অনুগ্রহ করে আবার যাচাই করুন",
     };
   }
-  clearRateLimit(rateKey);
+  await clearRateLimit(rateKey);
 
-  const items = db
+  const items = await db
     .prepare(
       "SELECT id, product_name, unit_price, quantity, line_total FROM order_items WHERE order_id = ? ORDER BY id ASC"
     )
-    .all(Number(row.id)) as unknown as TrackedOrderItem[];
+    .all<TrackedOrderItem>(Number(row.id));
 
   return {
     ok: true,

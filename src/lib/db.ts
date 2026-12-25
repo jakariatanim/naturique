@@ -1,122 +1,56 @@
-import fs from "node:fs";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { ALL_COUPONS } from "@/lib/coupons";
+import { env } from "cloudflare:workers";
 import type { Category, Product } from "@/types";
 
-const DB_PATH = path.join(
-  process.cwd(),
-  "data",
-  process.env.DATABASE_FILENAME || "naturique.sqlite"
-);
-
-const SCHEMA_PATH = path.join(process.cwd(), "db", "schema.sql");
-
-declare global {
-  var __naturiqueDb: DatabaseSync | undefined;
+export interface DbStatement {
+  get<T = Record<string, unknown>>(...params: unknown[]): Promise<T | undefined>;
+  all<T = Record<string, unknown>>(...params: unknown[]): Promise<T[]>;
+  run(...params: unknown[]): Promise<{ changes: number; lastInsertRowid: number }>;
 }
 
-export function getDb(): DatabaseSync {
-  if (!globalThis.__naturiqueDb) {
-    const db = new DatabaseSync(DB_PATH);
-    db.exec("PRAGMA foreign_keys = ON;");
-    db.exec("PRAGMA journal_mode = WAL;");
-    if (fs.existsSync(SCHEMA_PATH)) {
-      db.exec(fs.readFileSync(SCHEMA_PATH, "utf-8"));
-    }
-    // Idempotent column migrations for existing databases
-    const orderCols = db
-      .prepare("PRAGMA table_info(orders)")
-      .all() as unknown as { name: string }[];
-    const colNames = new Set(orderCols.map((c) => c.name));
-    if (!colNames.has("coupon_code")) {
-      db.exec("ALTER TABLE orders ADD COLUMN coupon_code TEXT NOT NULL DEFAULT '';");
-    }
-    if (!colNames.has("discount_amount")) {
-      db.exec("ALTER TABLE orders ADD COLUMN discount_amount INTEGER NOT NULL DEFAULT 0;");
-    }
-    if (!colNames.has("customer_id")) {
-      db.exec("ALTER TABLE orders ADD COLUMN customer_id INTEGER;");
-    }
-    const adminCols = db
-      .prepare("PRAGMA table_info(admin_users)")
-      .all() as unknown as { name: string }[];
-    const adminColNames = new Set(adminCols.map((c) => c.name));
-    if (!adminColNames.has("totp_secret")) {
-      db.exec("ALTER TABLE admin_users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT '';");
-    }
-    if (!adminColNames.has("totp_enabled")) {
-      db.exec("ALTER TABLE admin_users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0;");
-    }
-    if (!adminColNames.has("totp_recovery_codes")) {
-      db.exec("ALTER TABLE admin_users ADD COLUMN totp_recovery_codes TEXT NOT NULL DEFAULT '';");
-    }
-    if (!adminColNames.has("role")) {
-      db.exec("ALTER TABLE admin_users ADD COLUMN role TEXT NOT NULL DEFAULT 'owner';");
-    }
-    if (!adminColNames.has("is_active")) {
-      db.exec("ALTER TABLE admin_users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;");
-    }
-    if (!adminColNames.has("avatar_url")) {
-      db.exec("ALTER TABLE admin_users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT '';");
-    }
-    if (!adminColNames.has("bio")) {
-      db.exec("ALTER TABLE admin_users ADD COLUMN bio TEXT NOT NULL DEFAULT '';");
-    }
-    const custCols = db
-      .prepare("PRAGMA table_info(customers)")
-      .all() as unknown as { name: string }[];
-    const custColNames = new Set(custCols.map((c) => c.name));
-    if (!custColNames.has("password_hash")) {
-      db.exec("ALTER TABLE customers ADD COLUMN password_hash TEXT NOT NULL DEFAULT '';");
-    }
-    if (!custColNames.has("salt")) {
-      db.exec("ALTER TABLE customers ADD COLUMN salt TEXT NOT NULL DEFAULT '';");
-    }
-    const prodCols = db
-      .prepare("PRAGMA table_info(products)")
-      .all() as unknown as { name: string }[];
-    const prodColNames = new Set(prodCols.map((c) => c.name));
-    if (!prodColNames.has("variants_json")) {
-      db.exec("ALTER TABLE products ADD COLUMN variants_json TEXT NOT NULL DEFAULT '';");
-    }
-    if (!prodColNames.has("trust_meta_json")) {
-      db.exec("ALTER TABLE products ADD COLUMN trust_meta_json TEXT NOT NULL DEFAULT '';");
-    }
-    if (!prodColNames.has("cost_price")) {
-      db.exec("ALTER TABLE products ADD COLUMN cost_price INTEGER NOT NULL DEFAULT 0;");
-    }
-    const msgCols = db
-      .prepare("PRAGMA table_info(contact_messages)")
-      .all() as unknown as { name: string }[];
-    const msgColNames = new Set(msgCols.map((c) => c.name));
-    if (!msgColNames.has("image_path")) {
-      db.exec("ALTER TABLE contact_messages ADD COLUMN image_path TEXT NOT NULL DEFAULT '';");
-    }
-    // Seed default coupons if table is empty
-    const couponCountRow = db
-      .prepare("SELECT COUNT(*) as cnt FROM coupons")
-      .get() as { cnt: number } | undefined;
-    if (!couponCountRow || Number(couponCountRow.cnt) === 0) {
-      const insertCoupon = db.prepare(`
-        INSERT OR IGNORE INTO coupons (code, title, badge, condition, min_subtotal, type, value, active)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-      `);
-      for (const c of ALL_COUPONS) {
-        insertCoupon.run(
-          c.code,
-          c.title,
-          c.badge,
-          c.condition,
-          c.minSubtotal,
-          c.type,
-          c.value
-        );
-      }
-    }
-    globalThis.__naturiqueDb = db;
+export interface DbClient {
+  prepare(sql: string): DbStatement;
+  exec(sql: string): Promise<void>;
+}
+
+function getD1() {
+  if (!env?.DB) {
+    throw new Error("Cloudflare D1 binding `DB` is not configured.");
   }
-  return globalThis.__naturiqueDb;
+  return env.DB;
+}
+
+export function getDb(): DbClient {
+  const d1 = getD1();
+  return {
+    prepare(sql: string): DbStatement {
+      return {
+        async get<T = Record<string, unknown>>(
+          ...params: unknown[]
+        ): Promise<T | undefined> {
+          const row = await d1.prepare(sql).bind(...params).first<T>();
+          return row ?? undefined;
+        },
+        async all<T = Record<string, unknown>>(
+          ...params: unknown[]
+        ): Promise<T[]> {
+          const result = await d1.prepare(sql).bind(...params).all<T>();
+          return (result.results || []) as T[];
+        },
+        async run(
+          ...params: unknown[]
+        ): Promise<{ changes: number; lastInsertRowid: number }> {
+          const result = await d1.prepare(sql).bind(...params).run();
+          return {
+            changes: Number(result.meta?.changes ?? 0),
+            lastInsertRowid: Number(result.meta?.last_row_id ?? 0),
+          };
+        },
+      };
+    },
+    async exec(sql: string): Promise<void> {
+      await d1.exec(sql);
+    },
+  };
 }
 
 interface ProductRow {
@@ -150,47 +84,47 @@ function mapProductRow(row: ProductRow): Product {
     images = [row.thumbnail];
   }
   return {
-    id: row.id,
-    name: row.name,
-    slug: row.slug,
-    price: row.price,
-    regular_price: row.regular_price,
-    on_sale: row.on_sale === 1,
-    discount_percent: row.discount_percent,
-    categories: [row.category_name],
-    category_slugs: [row.category_slug],
+    id: Number(row.id),
+    name: String(row.name),
+    slug: String(row.slug),
+    price: Number(row.price),
+    regular_price: Number(row.regular_price),
+    on_sale: Number(row.on_sale) === 1,
+    discount_percent: Number(row.discount_percent),
+    categories: [String(row.category_name)],
+    category_slugs: [String(row.category_slug)],
     images,
-    thumbnail: row.thumbnail,
-    rating: row.rating,
-    review_count: row.review_count,
-    in_stock: row.in_stock === 1,
+    thumbnail: String(row.thumbnail),
+    rating: Number(row.rating),
+    review_count: Number(row.review_count),
+    in_stock: Number(row.in_stock) === 1,
     cost_price: Number(row.cost_price || 0),
-    short_description: row.short_description,
-    description: row.description,
-    variants_json: row.variants_json || "",
-    trust_meta_json: row.trust_meta_json || "",
+    short_description: String(row.short_description || ""),
+    description: String(row.description || ""),
+    variants_json: String(row.variants_json || ""),
+    trust_meta_json: String(row.trust_meta_json || ""),
   };
 }
 
-export function dbGetProducts(): Product[] {
+export async function dbGetProducts(): Promise<Product[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare("SELECT * FROM products ORDER BY id DESC")
-    .all() as unknown as ProductRow[];
+    .all<ProductRow>();
   return rows.map(mapProductRow);
 }
 
-export function dbGetProductById(id: number): Product | undefined {
+export async function dbGetProductById(id: number): Promise<Product | undefined> {
   const db = getDb();
-  const row = db
+  const row = await db
     .prepare("SELECT * FROM products WHERE id = ?")
-    .get(id) as unknown as ProductRow | undefined;
+    .get<ProductRow>(id);
   return row ? mapProductRow(row) : undefined;
 }
 
-export function dbGetCategories(): Category[] {
+export async function dbGetCategories(): Promise<Category[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare(`
       SELECT c.id, c.name, c.slug, c.image,
              COUNT(p.id) as count
@@ -199,7 +133,7 @@ export function dbGetCategories(): Category[] {
       GROUP BY c.id
       ORDER BY c.sort_order ASC, c.id ASC
     `)
-    .all() as unknown as Category[];
+    .all<Category>();
   return rows.map((row) => ({
     id: Number(row.id),
     name: String(row.name),
@@ -234,47 +168,50 @@ export interface OrderRecord {
   }[];
 }
 
-export function dbGetOrders(): OrderRecord[] {
+export async function dbGetOrders(): Promise<OrderRecord[]> {
   const db = getDb();
-  const orders = db
+  const orders = await db
     .prepare("SELECT * FROM orders ORDER BY id DESC LIMIT 100")
-    .all() as unknown as Omit<OrderRecord, "items">[];
+    .all<Omit<OrderRecord, "items">>();
   const itemStmt = db.prepare(
     "SELECT id, product_id, product_name, unit_price, quantity, line_total FROM order_items WHERE order_id = ?"
   );
-  return orders.map((order) => ({
-    id: Number(order.id),
-    order_code: String(order.order_code),
-    customer_name: String(order.customer_name),
-    phone: String(order.phone),
-    address: String(order.address),
-    note: String(order.note),
-    delivery_area: String(order.delivery_area),
-    delivery_charge: Number(order.delivery_charge),
-    subtotal: Number(order.subtotal),
-    coupon_code: String(order.coupon_code || ""),
-    discount_amount: Number(order.discount_amount || 0),
-    total: Number(order.total),
-    status: String(order.status),
-    created_at: String(order.created_at),
-    items: (itemStmt.all(order.id) as unknown as OrderRecord["items"]).map(
-      (item) => ({
+  const results: OrderRecord[] = [];
+  for (const order of orders) {
+    const items = await itemStmt.all<OrderRecord["items"][number]>(order.id);
+    results.push({
+      id: Number(order.id),
+      order_code: String(order.order_code),
+      customer_name: String(order.customer_name),
+      phone: String(order.phone),
+      address: String(order.address),
+      note: String(order.note),
+      delivery_area: String(order.delivery_area),
+      delivery_charge: Number(order.delivery_charge),
+      subtotal: Number(order.subtotal),
+      coupon_code: String(order.coupon_code || ""),
+      discount_amount: Number(order.discount_amount || 0),
+      total: Number(order.total),
+      status: String(order.status),
+      created_at: String(order.created_at),
+      items: items.map((item) => ({
         id: Number(item.id),
         product_id: Number(item.product_id),
         product_name: String(item.product_name),
         unit_price: Number(item.unit_price),
         quantity: Number(item.quantity),
         line_total: Number(item.line_total),
-      })
-    ),
-  }));
+      })),
+    });
+  }
+  return results;
 }
 
-export function dbGetSettings(): Record<string, string> {
+export async function dbGetSettings(): Promise<Record<string, string>> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare("SELECT key, value FROM site_settings")
-    .all() as unknown as { key: string; value: string }[];
+    .all<{ key: string; value: string }>();
   const map: Record<string, string> = {};
   for (const row of rows) {
     map[row.key] = row.value;
@@ -311,13 +248,13 @@ export interface AdminCustomerRecord {
   }[];
 }
 
-export function dbGetAdminCustomers(): AdminCustomerRecord[] {
+export async function dbGetAdminCustomers(): Promise<AdminCustomerRecord[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare(
       "SELECT id, name, phone, email, avatar_url, auth_provider, created_at FROM customers ORDER BY id DESC LIMIT 200"
     )
-    .all() as unknown as Record<string, unknown>[];
+    .all<Record<string, unknown>>();
 
   const addrStmt = db.prepare(
     "SELECT id, label, recipient_name, phone, division, district, thana, union_name, detail_address FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, id DESC"
@@ -326,10 +263,13 @@ export function dbGetAdminCustomers(): AdminCustomerRecord[] {
     "SELECT order_code, total, status, created_at FROM orders WHERE customer_id = ? OR (? != '' AND phone = ?) ORDER BY id DESC LIMIT 10"
   );
 
-  return rows.map((r) => {
+  const results: AdminCustomerRecord[] = [];
+  for (const r of rows) {
     const id = Number(r.id);
     const phone = String(r.phone || "");
-    const addresses = (addrStmt.all(id) as unknown as Record<string, unknown>[]).map((a) => ({
+    const rawAddresses = await addrStmt.all<Record<string, unknown>>(id);
+    const rawOrders = await ordStmt.all<Record<string, unknown>>(id, phone, phone);
+    const addresses = rawAddresses.map((a) => ({
       id: Number(a.id),
       label: String(a.label || ""),
       recipient_name: String(a.recipient_name || ""),
@@ -340,7 +280,7 @@ export function dbGetAdminCustomers(): AdminCustomerRecord[] {
       union_name: String(a.union_name || ""),
       detail_address: String(a.detail_address || ""),
     }));
-    const recent_orders = (ordStmt.all(id, phone, phone) as unknown as Record<string, unknown>[]).map((o) => ({
+    const recent_orders = rawOrders.map((o) => ({
       order_code: String(o.order_code || ""),
       total: Number(o.total || 0),
       status: String(o.status || "pending"),
@@ -350,7 +290,7 @@ export function dbGetAdminCustomers(): AdminCustomerRecord[] {
       .filter((o) => o.status !== "cancelled")
       .reduce((sum, o) => sum + o.total, 0);
 
-    return {
+    results.push({
       id,
       name: String(r.name || ""),
       phone,
@@ -362,8 +302,9 @@ export function dbGetAdminCustomers(): AdminCustomerRecord[] {
       total_spent,
       addresses,
       recent_orders,
-    };
-  });
+    });
+  }
+  return results;
 }
 
 export interface StaffUserRecord {
@@ -377,13 +318,13 @@ export interface StaffUserRecord {
   created_at: string;
 }
 
-export function dbGetStaffUsers(): StaffUserRecord[] {
+export async function dbGetStaffUsers(): Promise<StaffUserRecord[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare(
       "SELECT id, email, name, role, is_active, avatar_url, bio, created_at FROM admin_users ORDER BY id ASC"
     )
-    .all() as unknown as Record<string, unknown>[];
+    .all<Record<string, unknown>>();
   return rows.map((r) => ({
     id: Number(r.id),
     email: String(r.email || ""),
@@ -408,15 +349,16 @@ export interface ContactMessageRecord {
   created_at: string;
 }
 
-export function dbGetContactMessages(): ContactMessageRecord[] {
+export async function dbGetContactMessages(): Promise<ContactMessageRecord[]> {
   const db = getDb();
-  // Auto-prune contact messages older than 30 days
-  db.prepare(
-    "DELETE FROM contact_messages WHERE datetime(created_at) < datetime('now', '-30 days')"
-  ).run();
-  const rows = db
+  await db
+    .prepare(
+      "DELETE FROM contact_messages WHERE datetime(created_at) < datetime('now', '-30 days')"
+    )
+    .run();
+  const rows = await db
     .prepare("SELECT * FROM contact_messages ORDER BY id DESC LIMIT 100")
-    .all() as unknown as ContactMessageRecord[];
+    .all<ContactMessageRecord>();
   return rows.map((r) => ({
     id: Number(r.id),
     name: String(r.name),
@@ -443,15 +385,16 @@ export interface ComplaintRecord {
   created_at: string;
 }
 
-export function dbGetComplaints(): ComplaintRecord[] {
+export async function dbGetComplaints(): Promise<ComplaintRecord[]> {
   const db = getDb();
-  // Auto-prune resolved complaints older than 30 days
-  db.prepare(
-    "DELETE FROM complaints WHERE status = 'resolved' AND datetime(created_at) < datetime('now', '-30 days')"
-  ).run();
-  const rows = db
+  await db
+    .prepare(
+      "DELETE FROM complaints WHERE status = 'resolved' AND datetime(created_at) < datetime('now', '-30 days')"
+    )
+    .run();
+  const rows = await db
     .prepare("SELECT * FROM complaints ORDER BY id DESC LIMIT 100")
-    .all() as unknown as ComplaintRecord[];
+    .all<ComplaintRecord>();
   return rows.map((r) => ({
     id: Number(r.id),
     complaint_code: String(r.complaint_code),
@@ -482,7 +425,10 @@ export interface ReviewRecord {
 function mapReviewRow(r: ReviewRecord): ReviewRecord {
   return {
     id: Number(r.id),
-    product_id: r.product_id === null || r.product_id === undefined ? null : Number(r.product_id),
+    product_id:
+      r.product_id === null || r.product_id === undefined
+        ? null
+        : Number(r.product_id),
     product_name: String(r.product_name || ""),
     customer_name: String(r.customer_name || ""),
     location: String(r.location || ""),
@@ -494,31 +440,31 @@ function mapReviewRow(r: ReviewRecord): ReviewRecord {
   };
 }
 
-export function dbGetReviews(): ReviewRecord[] {
+export async function dbGetReviews(): Promise<ReviewRecord[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare("SELECT * FROM reviews ORDER BY id DESC LIMIT 200")
-    .all() as unknown as ReviewRecord[];
+    .all<ReviewRecord>();
   return rows.map(mapReviewRow);
 }
 
-export function dbGetApprovedHomeReviews(limit = 6): ReviewRecord[] {
+export async function dbGetApprovedHomeReviews(limit = 6): Promise<ReviewRecord[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare(
       "SELECT * FROM reviews WHERE status = 'approved' ORDER BY id DESC LIMIT ?"
     )
-    .all(limit) as unknown as ReviewRecord[];
+    .all<ReviewRecord>(limit);
   return rows.map(mapReviewRow);
 }
 
-export function dbGetProductReviews(productId: number): ReviewRecord[] {
+export async function dbGetProductReviews(productId: number): Promise<ReviewRecord[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare(
       "SELECT * FROM reviews WHERE product_id = ? AND status = 'approved' ORDER BY id DESC LIMIT 50"
     )
-    .all(productId) as unknown as ReviewRecord[];
+    .all<ReviewRecord>(productId);
   return rows.map(mapReviewRow);
 }
 
@@ -535,11 +481,11 @@ export interface CouponRecord {
   created_at: string;
 }
 
-export function dbGetCoupons(): CouponRecord[] {
+export async function dbGetCoupons(): Promise<CouponRecord[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare("SELECT * FROM coupons ORDER BY id DESC")
-    .all() as unknown as Record<string, unknown>[];
+    .all<Record<string, unknown>>();
   return rows.map((r) => ({
     id: Number(r.id),
     code: String(r.code || ""),
@@ -570,13 +516,15 @@ export interface CustomerAddressRecord {
   created_at: string;
 }
 
-export function dbGetCustomerAddresses(customerId: number): CustomerAddressRecord[] {
+export async function dbGetCustomerAddresses(
+  customerId: number
+): Promise<CustomerAddressRecord[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare(
       "SELECT * FROM customer_addresses WHERE customer_id = ? ORDER BY is_default DESC, id DESC LIMIT 3"
     )
-    .all(Number(customerId)) as unknown as Record<string, unknown>[];
+    .all<Record<string, unknown>>(Number(customerId));
   return rows.map((r) => ({
     id: Number(r.id),
     customer_id: Number(r.customer_id),
@@ -588,55 +536,63 @@ export function dbGetCustomerAddresses(customerId: number): CustomerAddressRecor
     thana: String(r.thana || ""),
     union_name: String(r.union_name || ""),
     detail_address: String(r.detail_address || ""),
-    delivery_area: r.delivery_area === "outside_dhaka" ? "outside_dhaka" : "inside_dhaka",
+    delivery_area:
+      r.delivery_area === "outside_dhaka" ? "outside_dhaka" : "inside_dhaka",
     is_default: Number(r.is_default) === 1,
     created_at: String(r.created_at || ""),
   }));
 }
 
-export function dbGetCustomerOrders(customerId: number, phone?: string | null): OrderRecord[] {
+export async function dbGetCustomerOrders(
+  customerId: number,
+  phone?: string | null
+): Promise<OrderRecord[]> {
   const db = getDb();
-  let orders: Omit<OrderRecord, "items">[];
-  if (phone && phone.trim()) {
-    orders = db
-      .prepare(
-        "SELECT * FROM orders WHERE customer_id = ? OR phone = ? ORDER BY id DESC LIMIT 50"
-      )
-      .all(Number(customerId), phone.trim()) as unknown as Omit<OrderRecord, "items">[];
-  } else {
-    orders = db
-      .prepare("SELECT * FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50")
-      .all(Number(customerId)) as unknown as Omit<OrderRecord, "items">[];
-  }
+  const orders =
+    phone && phone.trim()
+      ? await db
+          .prepare(
+            "SELECT * FROM orders WHERE customer_id = ? OR phone = ? ORDER BY id DESC LIMIT 50"
+          )
+          .all<Omit<OrderRecord, "items">>(Number(customerId), phone.trim())
+      : await db
+          .prepare(
+            "SELECT * FROM orders WHERE customer_id = ? ORDER BY id DESC LIMIT 50"
+          )
+          .all<Omit<OrderRecord, "items">>(Number(customerId));
+
   const itemStmt = db.prepare(
     "SELECT id, product_id, product_name, unit_price, quantity, line_total FROM order_items WHERE order_id = ?"
   );
-  return orders.map((order) => ({
-    id: Number(order.id),
-    order_code: String(order.order_code),
-    customer_name: String(order.customer_name),
-    phone: String(order.phone),
-    address: String(order.address),
-    note: String(order.note),
-    delivery_area: String(order.delivery_area),
-    delivery_charge: Number(order.delivery_charge),
-    subtotal: Number(order.subtotal),
-    coupon_code: String(order.coupon_code || ""),
-    discount_amount: Number(order.discount_amount || 0),
-    total: Number(order.total),
-    status: String(order.status),
-    created_at: String(order.created_at),
-    items: (itemStmt.all(order.id) as unknown as OrderRecord["items"]).map(
-      (item) => ({
+  const results: OrderRecord[] = [];
+  for (const order of orders) {
+    const items = await itemStmt.all<OrderRecord["items"][number]>(order.id);
+    results.push({
+      id: Number(order.id),
+      order_code: String(order.order_code),
+      customer_name: String(order.customer_name),
+      phone: String(order.phone),
+      address: String(order.address),
+      note: String(order.note),
+      delivery_area: String(order.delivery_area),
+      delivery_charge: Number(order.delivery_charge),
+      subtotal: Number(order.subtotal),
+      coupon_code: String(order.coupon_code || ""),
+      discount_amount: Number(order.discount_amount || 0),
+      total: Number(order.total),
+      status: String(order.status),
+      created_at: String(order.created_at),
+      items: items.map((item) => ({
         id: Number(item.id),
         product_id: Number(item.product_id),
         product_name: String(item.product_name),
         unit_price: Number(item.unit_price),
         quantity: Number(item.quantity),
         line_total: Number(item.line_total),
-      })
-    ),
-  }));
+      })),
+    });
+  }
+  return results;
 }
 
 export interface SecurityLogRecord {
@@ -647,11 +603,11 @@ export interface SecurityLogRecord {
   created_at: string;
 }
 
-export function dbGetSecurityLogs(limit = 20): SecurityLogRecord[] {
+export async function dbGetSecurityLogs(limit = 20): Promise<SecurityLogRecord[]> {
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare("SELECT * FROM security_logs ORDER BY id DESC LIMIT ?")
-    .all(limit) as unknown as Record<string, unknown>[];
+    .all<Record<string, unknown>>(limit);
   return rows.map((r) => ({
     id: Number(r.id),
     event_type: String(r.event_type || ""),

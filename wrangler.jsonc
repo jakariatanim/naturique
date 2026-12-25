@@ -10,4 +10,18 @@
       "database_id": "49433f80-9500-406e-827e-8aff76e3be1a"
     }
   ]
+,
+  "main": "vinext/server/fetch-handler"
+,
+  "assets": {
+    "directory": "dist/client",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/*",
+      "!/_next/static/*",
+      "!/*/_next/static/*"
+    ]
+  }
 }

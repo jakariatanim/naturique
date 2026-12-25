@@ -78,8 +78,8 @@ export async function registerCustomerPasswordAction(input: {
 
   const db = getDb();
   const existing = email
-    ? db.prepare("SELECT id FROM customers WHERE email = ?").get(email)
-    : db.prepare("SELECT id FROM customers WHERE phone = ?").get(phone);
+    ? await db.prepare("SELECT id FROM customers WHERE email = ?").get(email)
+    : await db.prepare("SELECT id FROM customers WHERE phone = ?").get(phone);
 
   if (existing) {
     return {
@@ -91,7 +91,7 @@ export async function registerCustomerPasswordAction(input: {
   const salt = crypto.randomBytes(16).toString("hex");
   const passwordHash = hashPassword(password, salt);
 
-  const result = db
+  const result = await db
     .prepare(
       "INSERT INTO customers (phone, email, name, password_hash, salt, auth_provider) VALUES (?, ?, ?, ?, ?, 'password')"
     )
@@ -108,7 +108,7 @@ export async function registerCustomerPasswordAction(input: {
   };
 
   await createCustomerSession(customerId);
-  logSecurityEvent("customer_register", email || phone || "", "Password account created");
+  await logSecurityEvent("customer_register", email || phone || "", "Password account created");
   revalidatePath("/profile");
   revalidatePath("/checkout");
 
@@ -142,7 +142,7 @@ export async function loginCustomerPasswordAction(input: {
   const emailMode = isEmail(rawId);
   const lookup = emailMode ? rawId : normalizeBdPhone(rawId);
   const rateKey = `cust_pwd:${lookup}`;
-  const limit = checkRateLimit(rateKey, 5, 15);
+  const limit = await checkRateLimit(rateKey, 5, 15);
   if (!limit.allowed) {
     return {
       ok: false,
@@ -151,30 +151,35 @@ export async function loginCustomerPasswordAction(input: {
   }
 
   const db = getDb();
-  const row = (
-    emailMode
-      ? db
-          .prepare(
-            "SELECT id, phone, email, name, avatar_url, auth_provider, password_hash, salt FROM customers WHERE email = ?"
-          )
-          .get(lookup)
-      : db
-          .prepare(
-            "SELECT id, phone, email, name, avatar_url, auth_provider, password_hash, salt FROM customers WHERE phone = ?"
-          )
-          .get(lookup)
-  ) as unknown as
-    | {
-        id: number;
-        phone: string | null;
-        email: string | null;
-        name: string;
-        avatar_url: string;
-        auth_provider: string;
-        password_hash: string;
-        salt: string;
-      }
-    | undefined;
+  const row = await (emailMode
+    ? db
+        .prepare(
+          "SELECT id, phone, email, name, avatar_url, auth_provider, password_hash, salt FROM customers WHERE email = ?"
+        )
+        .get<{
+          id: number;
+          phone: string | null;
+          email: string | null;
+          name: string;
+          avatar_url: string;
+          auth_provider: string;
+          password_hash: string;
+          salt: string;
+        }>(lookup)
+    : db
+        .prepare(
+          "SELECT id, phone, email, name, avatar_url, auth_provider, password_hash, salt FROM customers WHERE phone = ?"
+        )
+        .get<{
+          id: number;
+          phone: string | null;
+          email: string | null;
+          name: string;
+          avatar_url: string;
+          auth_provider: string;
+          password_hash: string;
+          salt: string;
+        }>(lookup));
 
   if (
     !row ||
@@ -182,13 +187,13 @@ export async function loginCustomerPasswordAction(input: {
     !row.salt ||
     !verifyPassword(password, row.salt, row.password_hash)
   ) {
-    recordFailedAttempt(rateKey, 5, 15);
+    await recordFailedAttempt(rateKey, 5, 15);
     return { ok: false, error: "ইমেইল/মোবাইল অথবা পাসওয়ার্ড সঠিক নয়" };
   }
 
-  clearRateLimit(rateKey);
+  await clearRateLimit(rateKey);
   await createCustomerSession(Number(row.id));
-  logSecurityEvent("customer_login", lookup, "Password login success");
+  await logSecurityEvent("customer_login", lookup, "Password login success");
 
   const customer: CustomerUser = {
     id: Number(row.id),
@@ -209,8 +214,8 @@ export async function loginCustomerPasswordAction(input: {
   return {
     ok: true,
     customer,
-    addresses: dbGetCustomerAddresses(customer.id),
-    orders: dbGetCustomerOrders(customer.id),
+    addresses: await dbGetCustomerAddresses(customer.id),
+    orders: await dbGetCustomerOrders(customer.id),
   };
 }
 
@@ -257,7 +262,7 @@ export async function verifyDirectGoogleLoginAction(
       return { ok: false, error: "আপনার Google ইমেইলটি ভেরিফায়েড নয়" };
     }
 
-    const customer = upsertCustomerBySocial({
+    const customer = await upsertCustomerBySocial({
       provider: "google",
       providerSub: payload.sub,
       email: payload.email.toLowerCase(),
@@ -265,15 +270,15 @@ export async function verifyDirectGoogleLoginAction(
       avatarUrl: payload.picture || "",
     });
     await createCustomerSession(customer.id);
-    logSecurityEvent("customer_social_login", payload.email, "Direct Google OAuth 2.0");
+    await logSecurityEvent("customer_social_login", payload.email, "Direct Google OAuth 2.0");
 
     revalidatePath("/profile");
     revalidatePath("/checkout");
     return {
       ok: true,
       customer,
-      addresses: dbGetCustomerAddresses(customer.id),
-      orders: dbGetCustomerOrders(customer.id),
+      addresses: await dbGetCustomerAddresses(customer.id),
+      orders: await dbGetCustomerOrders(customer.id),
     };
   } catch {
     return { ok: false, error: "Google লগইন যাচাইয়ে সমস্যা হয়েছে" };
@@ -317,7 +322,7 @@ export async function verifyDirectFacebookLoginAction(
     }
 
     const email = (profile.email || "").toLowerCase();
-    const customer = upsertCustomerBySocial({
+    const customer = await upsertCustomerBySocial({
       provider: "facebook",
       providerSub: profile.id,
       email: email || `${profile.id}@facebook.local`,
@@ -325,15 +330,15 @@ export async function verifyDirectFacebookLoginAction(
       avatarUrl: profile.picture?.data?.url || "",
     });
     await createCustomerSession(customer.id);
-    logSecurityEvent("customer_social_login", email || profile.id, "Direct Facebook SDK");
+    await logSecurityEvent("customer_social_login", email || profile.id, "Direct Facebook SDK");
 
     revalidatePath("/profile");
     revalidatePath("/checkout");
     return {
       ok: true,
       customer,
-      addresses: dbGetCustomerAddresses(customer.id),
-      orders: dbGetCustomerOrders(customer.id),
+      addresses: await dbGetCustomerAddresses(customer.id),
+      orders: await dbGetCustomerOrders(customer.id),
     };
   } catch {
     return { ok: false, error: "Facebook লগইন যাচাইয়ে সমস্যা হয়েছে" };

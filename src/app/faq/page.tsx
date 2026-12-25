@@ -9,11 +9,11 @@ export const metadata = {
   description: "অর্ডার, ডেলিভারি, পেমেন্ট, কম্বো অফার এবং পণ্যের মান সম্পর্কিত প্রশ্নোত্তর।",
 };
 
-export default function FaqPage() {
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
-  const settings = dbGetSettings();
+export default async function FaqPage() {
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
+  const settings = await dbGetSettings();
 
   return (
     <FaqClient

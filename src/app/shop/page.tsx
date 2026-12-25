@@ -7,9 +7,9 @@ interface ShopPageProps {
 
 export default async function ShopPage({ searchParams }: ShopPageProps) {
   const params = await searchParams;
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
 
   return (
     <ShopClient

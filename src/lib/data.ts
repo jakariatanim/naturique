@@ -1,5 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
+import baseConfigJson from "../../data/config.json";
+import baseCategoriesJson from "../../data/categories.json";
+import baseProductsJson from "../../data/products.json";
 import {
   dbGetCategories,
   dbGetProductById,
@@ -8,27 +9,24 @@ import {
 } from "@/lib/db";
 import type { Category, Product, SiteConfig } from "@/types";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-
 function normalizeImagePath(src: string): string {
   if (!src) return "/images/Organic-food-1.png";
-  if (src.startsWith("http://") || src.startsWith("https://") || src.startsWith("/")) {
+  if (
+    src.startsWith("http://") ||
+    src.startsWith("https://") ||
+    src.startsWith("/") ||
+    src.startsWith("data:")
+  ) {
     return src;
   }
   return "/" + src.replace(/^assets\/images\//, "images/").replace(/^\/+/, "");
 }
 
-function readJsonFile<T>(filename: string): T {
-  const filePath = path.join(DATA_DIR, filename);
-  const raw = fs.readFileSync(filePath, "utf-8");
-  return JSON.parse(raw) as T;
-}
-
-export function getSiteConfig(): SiteConfig {
-  const base = readJsonFile<SiteConfig>("config.json");
+export async function getSiteConfig(): Promise<SiteConfig> {
+  const base = baseConfigJson as unknown as SiteConfig;
   let settings: Record<string, string> = {};
   try {
-    settings = dbGetSettings();
+    settings = await dbGetSettings();
   } catch {
     settings = {};
   }
@@ -65,28 +63,28 @@ export function getSiteConfig(): SiteConfig {
   };
 }
 
-export function getCategories(): Category[] {
+export async function getCategories(): Promise<Category[]> {
   try {
-    const rows = dbGetCategories();
+    const rows = await dbGetCategories();
     if (rows.length > 0) return rows;
   } catch {
     // Fallback to static JSON
   }
-  const categories = readJsonFile<Category[]>("categories.json");
+  const categories = baseCategoriesJson as unknown as Category[];
   return categories.map((cat) => ({
     ...cat,
     image: normalizeImagePath(cat.image),
   }));
 }
 
-export function getProducts(): Product[] {
+export async function getProducts(): Promise<Product[]> {
   try {
-    const rows = dbGetProducts();
+    const rows = await dbGetProducts();
     if (rows.length > 0) return rows;
   } catch {
     // Fallback to static JSON
   }
-  const products = readJsonFile<Product[]>("products.json");
+  const products = baseProductsJson as unknown as Product[];
   return products.map((product) => ({
     ...product,
     thumbnail: normalizeImagePath(product.thumbnail),
@@ -100,12 +98,13 @@ export function getProducts(): Product[] {
   }));
 }
 
-export function getProductById(id: number): Product | undefined {
+export async function getProductById(id: number): Promise<Product | undefined> {
   try {
-    const row = dbGetProductById(id);
+    const row = await dbGetProductById(id);
     if (row) return row;
   } catch {
     // Fallback to static JSON
   }
-  return getProducts().find((p) => p.id === id);
+  const products = await getProducts();
+  return products.find((p) => p.id === id);
 }

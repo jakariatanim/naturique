@@ -1,10 +1,10 @@
 import { getCategories, getProducts, getSiteConfig } from "@/lib/data";
 import { ComplaintClient } from "@/components/complaint/ComplaintClient";
 
-export default function ComplaintPage() {
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
+export default async function ComplaintPage() {
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
 
   return (
     <ComplaintClient

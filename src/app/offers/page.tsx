@@ -4,11 +4,11 @@ import { OffersClient } from "@/components/offers/OffersClient";
 
 export const dynamic = "force-dynamic";
 
-export default function OffersPage() {
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
-  const settings = dbGetSettings();
+export default async function OffersPage() {
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
+  const settings = await dbGetSettings();
 
   return (
     <OffersClient

@@ -2,7 +2,14 @@ import crypto from "node:crypto";
 import { getDb } from "@/lib/db";
 
 export const HONEYPOT_FIELD_NAME = "website_url_confirm";
-export const MAX_IMAGE_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
+export const MAX_IMAGE_UPLOAD_BYTES = 1024 * 1024; // 1 MB (D1-safe data URL)
+
+/**
+ * Converts a validated image Buffer into a D1/Workers-safe data URL.
+ */
+export function bufferToDataUrl(buffer: Buffer, mime: string): string {
+  return `data:${mime};base64,${buffer.toString("base64")}`;
+}
 
 /**
  * Returns true if the hidden honeypot field was filled out by a bot.
@@ -67,17 +74,17 @@ export function sha256Hex(value: string): string {
 /**
  * SQLite-backed rate limiter so lockouts persist across reloads/restarts.
  */
-export function checkRateLimit(
+export async function checkRateLimit(
   attemptKey: string,
   maxAttempts = 5,
   lockMinutes = 15
-): { allowed: boolean; remainingMinutes: number; count: number } {
+): Promise<{ allowed: boolean; remainingMinutes: number; count: number }> {
   const db = getDb();
-  const row = db
+  const row = await db
     .prepare(
       "SELECT count, locked_until FROM login_attempts WHERE attempt_key = ?"
     )
-    .get(attemptKey) as { count: number; locked_until: string } | undefined;
+    .get<{ count: number; locked_until: string }>(attemptKey);
 
   if (!row) {
     return { allowed: true, remainingMinutes: 0, count: 0 };
@@ -97,16 +104,19 @@ export function checkRateLimit(
         count: Number(row.count),
       };
     }
-    // Lock expired — reset
-    db.prepare("DELETE FROM login_attempts WHERE attempt_key = ?").run(attemptKey);
+    await db
+      .prepare("DELETE FROM login_attempts WHERE attempt_key = ?")
+      .run(attemptKey);
     return { allowed: true, remainingMinutes: 0, count: 0 };
   }
 
   if (Number(row.count) >= maxAttempts) {
     const lockedUntil = new Date(Date.now() + lockMinutes * 60 * 1000).toISOString();
-    db.prepare(
-      "UPDATE login_attempts SET locked_until = ?, updated_at = datetime('now') WHERE attempt_key = ?"
-    ).run(lockedUntil, attemptKey);
+    await db
+      .prepare(
+        "UPDATE login_attempts SET locked_until = ?, updated_at = datetime('now') WHERE attempt_key = ?"
+      )
+      .run(lockedUntil, attemptKey);
     return {
       allowed: false,
       remainingMinutes: lockMinutes,
@@ -117,15 +127,15 @@ export function checkRateLimit(
   return { allowed: true, remainingMinutes: 0, count: Number(row.count) };
 }
 
-export function recordFailedAttempt(
+export async function recordFailedAttempt(
   attemptKey: string,
   maxAttempts = 5,
   lockMinutes = 15
-): { locked: boolean; count: number; remainingAttempts: number } {
+): Promise<{ locked: boolean; count: number; remainingAttempts: number }> {
   const db = getDb();
-  const row = db
+  const row = await db
     .prepare("SELECT count FROM login_attempts WHERE attempt_key = ?")
-    .get(attemptKey) as { count: number } | undefined;
+    .get<{ count: number }>(attemptKey);
 
   const nextCount = row ? Number(row.count) + 1 : 1;
   const shouldLock = nextCount >= maxAttempts;
@@ -134,13 +144,17 @@ export function recordFailedAttempt(
     : "";
 
   if (row) {
-    db.prepare(
-      "UPDATE login_attempts SET count = ?, locked_until = ?, updated_at = datetime('now') WHERE attempt_key = ?"
-    ).run(nextCount, lockedUntil, attemptKey);
+    await db
+      .prepare(
+        "UPDATE login_attempts SET count = ?, locked_until = ?, updated_at = datetime('now') WHERE attempt_key = ?"
+      )
+      .run(nextCount, lockedUntil, attemptKey);
   } else {
-    db.prepare(
-      "INSERT INTO login_attempts (attempt_key, count, locked_until, updated_at) VALUES (?, ?, ?, datetime('now'))"
-    ).run(attemptKey, nextCount, lockedUntil);
+    await db
+      .prepare(
+        "INSERT INTO login_attempts (attempt_key, count, locked_until, updated_at) VALUES (?, ?, ?, datetime('now'))"
+      )
+      .run(attemptKey, nextCount, lockedUntil);
   }
 
   return {
@@ -150,28 +164,32 @@ export function recordFailedAttempt(
   };
 }
 
-export function clearRateLimit(attemptKey: string): void {
+export async function clearRateLimit(attemptKey: string): Promise<void> {
   const db = getDb();
-  db.prepare("DELETE FROM login_attempts WHERE attempt_key = ?").run(attemptKey);
+  await db
+    .prepare("DELETE FROM login_attempts WHERE attempt_key = ?")
+    .run(attemptKey);
 }
 
 /**
  * Writes an audit event to security_logs (never pass secrets/passwords into details!).
  */
-export function logSecurityEvent(
+export async function logSecurityEvent(
   eventType: string,
   actor: string,
   details: string
-): void {
+): Promise<void> {
   try {
     const db = getDb();
-    db.prepare(
-      "INSERT INTO security_logs (event_type, actor, details) VALUES (?, ?, ?)"
-    ).run(
-      sanitizeText(eventType, 60),
-      sanitizeText(actor, 120),
-      sanitizeText(details, 300)
-    );
+    await db
+      .prepare(
+        "INSERT INTO security_logs (event_type, actor, details) VALUES (?, ?, ?)"
+      )
+      .run(
+        sanitizeText(eventType, 60),
+        sanitizeText(actor, 120),
+        sanitizeText(details, 300)
+      );
   } catch {
     // Do not break user flow if audit logging fails
   }

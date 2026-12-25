@@ -7,12 +7,14 @@ import { CheckoutClient } from "@/components/checkout/CheckoutClient";
 export const dynamic = "force-dynamic";
 
 export default async function CheckoutPage() {
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
   const customer = await getCurrentCustomer();
   const auth0 = getAuth0Config();
-  const savedAddresses = customer ? dbGetCustomerAddresses(customer.id) : [];
+  const savedAddresses = customer
+    ? await dbGetCustomerAddresses(customer.id)
+    : [];
 
   return (
     <CheckoutClient

@@ -47,9 +47,11 @@ export async function createAdminSession(userId: number): Promise<void> {
     Date.now() + SESSION_TTL_HOURS * 60 * 60 * 1000
   ).toISOString();
 
-  db.prepare(
-    "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)"
-  ).run(tokenHash, userId, expiresAt);
+  await db
+    .prepare(
+      "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)"
+    )
+    .run(tokenHash, userId, expiresAt);
 
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, rawToken, {
@@ -68,31 +70,31 @@ export async function getCurrentAdmin(): Promise<AdminUser | null> {
 
   const db = getDb();
   const tokenHash = hashToken(rawToken);
-  const row = db
+  const row = await db
     .prepare(`
       SELECT u.id, u.email, u.name, u.role, u.is_active, u.avatar_url, u.bio, u.totp_enabled, s.expires_at
       FROM sessions s
       JOIN admin_users u ON u.id = s.user_id
       WHERE s.token_hash = ?
     `)
-    .get(tokenHash) as unknown as
-    | (Omit<AdminUser, "totp_enabled" | "is_active" | "role"> & {
+    .get<
+      Omit<AdminUser, "totp_enabled" | "is_active" | "role"> & {
         role: string;
         is_active: number;
         avatar_url: string;
         bio: string;
         totp_enabled: number;
         expires_at: string;
-      })
-    | undefined;
+      }
+    >(tokenHash);
 
   if (!row) return null;
   if (Number(row.is_active ?? 1) !== 1) {
-    db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+    await db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
     return null;
   }
   if (new Date(row.expires_at).getTime() <= Date.now()) {
-    db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
+    await db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(tokenHash);
     return null;
   }
   return {
@@ -112,12 +114,11 @@ export async function revokeOtherAdminSessions(userId: number): Promise<void> {
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const db = getDb();
   if (rawToken) {
-    db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").run(
-      userId,
-      hashToken(rawToken)
-    );
+    await db
+      .prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
+      .run(userId, hashToken(rawToken));
   } else {
-    db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+    await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
   }
 }
 
@@ -126,9 +127,9 @@ export async function destroyAdminSession(): Promise<void> {
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (rawToken) {
     const db = getDb();
-    db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(
-      hashToken(rawToken)
-    );
+    await db
+      .prepare("DELETE FROM sessions WHERE token_hash = ?")
+      .run(hashToken(rawToken));
   }
   cookieStore.delete(SESSION_COOKIE_NAME);
 }

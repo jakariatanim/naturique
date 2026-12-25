@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const customer = upsertCustomerBySocial({
+    const customer = await upsertCustomerBySocial({
       provider,
       email,
       name: profile.name || email.split("@")[0],
@@ -95,7 +95,7 @@ export async function GET(request: NextRequest) {
       providerSub: profile.sub || "",
     });
     await createCustomerSession(customer.id);
-    logSecurityEvent("customer_oauth_login", email, `Auth0 ${provider} login`);
+    await logSecurityEvent("customer_oauth_login", email, `Auth0 ${provider} login`);
 
     const response = NextResponse.redirect(
       new URL(safeReturnTo, auth0.appBaseUrl)

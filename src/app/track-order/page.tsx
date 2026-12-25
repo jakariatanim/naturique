@@ -6,10 +6,10 @@ export const metadata = {
   description: "আপনার অর্ডার কোড ও মোবাইল নম্বর দিয়ে অর্ডারের বর্তমান অবস্থা জানুন।",
 };
 
-export default function TrackOrderPage() {
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
+export default async function TrackOrderPage() {
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
 
   return (
     <TrackOrderClient

@@ -18,7 +18,7 @@ export async function generateMetadata({
   const { id } = await params;
   const numericId = Number(id);
   const product = Number.isFinite(numericId)
-    ? getProductById(numericId)
+    ? await getProductById(numericId)
     : undefined;
 
   if (!product) {
@@ -100,26 +100,25 @@ function getRelatedProducts(
 }
 
 export async function generateStaticParams() {
-  const products = getProducts();
-  return products.map((product) => ({ id: String(product.id) }));
+  return [];
 }
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const { id } = await params;
   const numericId = Number(id);
   const product = Number.isFinite(numericId)
-    ? getProductById(numericId)
+    ? await getProductById(numericId)
     : undefined;
 
   if (!product) {
     notFound();
   }
 
-  const config = getSiteConfig();
-  const categories = getCategories();
-  const products = getProducts();
+  const config = await getSiteConfig();
+  const categories = await getCategories();
+  const products = await getProducts();
   const relatedProducts = getRelatedProducts(product, products, 12);
-  const initialReviews = dbGetProductReviews(product.id);
+  const initialReviews = await dbGetProductReviews(product.id);
 
   return (
     <ProductDetailClient

@@ -10,7 +10,7 @@ export async function createCouponAction(
   formData: FormData
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin || !serverHasPermission(admin.role, "coupons:manage")) {
+  if (!admin || !(await serverHasPermission(admin.role, "coupons:manage"))) {
     return { ok: false, error: "কুপন তৈরির অনুমতি নেই" };
   }
 
@@ -42,10 +42,12 @@ export async function createCouponAction(
 
   const db = getDb();
   try {
-    db.prepare(`
+    await db
+      .prepare(`
       INSERT INTO coupons (code, title, badge, condition, min_subtotal, type, value, active)
       VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-    `).run(
+    `)
+      .run(
       code,
       title,
       badge,
@@ -68,12 +70,12 @@ export async function toggleCouponActiveAction(
   active: boolean
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin || !serverHasPermission(admin.role, "coupons:manage")) {
+  if (!admin || !(await serverHasPermission(admin.role, "coupons:manage"))) {
     return { ok: false, error: "অনুমতি নেই" };
   }
 
   const db = getDb();
-  db.prepare("UPDATE coupons SET active = ? WHERE id = ?").run(
+  await db.prepare("UPDATE coupons SET active = ? WHERE id = ?").run(
     active ? 1 : 0,
     Number(couponId)
   );
@@ -86,12 +88,12 @@ export async function deleteCouponAction(
   couponId: number
 ): Promise<{ ok: boolean; error?: string }> {
   const admin = await getCurrentAdmin();
-  if (!admin || !serverHasPermission(admin.role, "coupons:manage")) {
+  if (!admin || !(await serverHasPermission(admin.role, "coupons:manage"))) {
     return { ok: false, error: "অনুমতি নেই" };
   }
 
   const db = getDb();
-  db.prepare("DELETE FROM coupons WHERE id = ?").run(Number(couponId));
+  await db.prepare("DELETE FROM coupons WHERE id = ?").run(Number(couponId));
   revalidatePath("/admin");
   revalidatePath("/coupons");
   return { ok: true };

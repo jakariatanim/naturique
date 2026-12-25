@@ -2,7 +2,7 @@
 
 A mobile-first, bilingual (Bangla & English) organic food e-commerce platform built with **Next.js (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, and **SQLite** (with Cloudflare D1 migration schema ready for edge deployment).
 
-> **Note:** Live deployment URL will be added after deploying to Cloudflare Workers (D1 + R2).
+> **Live Demo:** [https://naturique.jakariacd.workers.dev](https://naturique.jakariacd.workers.dev) *(Deployed on Cloudflare Workers + D1)*
 
 ---
 

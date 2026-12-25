@@ -22,10 +22,10 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   let settings: Record<string, string> = {};
   try {
-    settings = dbGetSettings();
+    settings = await dbGetSettings();
   } catch {
     settings = {};
   }
