@@ -7,7 +7,7 @@
     {
       "binding": "DB",
       "database_name": "naturique-db",
-      "database_id": "REPLACE_WITH_YOUR_CLOUDFLARE_D1_DATABASE_ID"
+      "database_id": "49433f80-9500-406e-827e-8aff76e3be1a"
     }
   ]
 }
