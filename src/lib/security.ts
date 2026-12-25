@@ -1,0 +1,223 @@
+import crypto from "node:crypto";
+import { getDb } from "@/lib/db";
+
+export const HONEYPOT_FIELD_NAME = "website_url_confirm";
+export const MAX_IMAGE_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
+
+/**
+ * Returns true if the hidden honeypot field was filled out by a bot.
+ */
+export function isHoneypotTriggered(value: unknown): boolean {
+  return String(value ?? "").trim().length > 0;
+}
+
+/**
+ * Strips ASCII control characters (except newlines/tabs when allowed) and trims length.
+ */
+export function sanitizeText(value: unknown, maxLength = 500, allowNewlines = false): string {
+  const raw = String(value ?? "");
+  const cleaned = allowNewlines
+    ? raw.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+    : raw.replace(/[\x00-\x1F\x7F]/g, " ");
+  return cleaned.trim().slice(0, maxLength);
+}
+
+/**
+ * Validates actual image magic bytes instead of trusting file.type alone.
+ * Supports JPEG, PNG, and WEBP.
+ */
+export function detectImageFormat(
+  buffer: Buffer
+): { ext: ".jpg" | ".png" | ".webp"; mime: "image/jpeg" | "image/png" | "image/webp" } | null {
+  if (buffer.length < 12) return null;
+
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { ext: ".jpg", mime: "image/jpeg" };
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return { ext: ".png", mime: "image/png" };
+  }
+
+  // WEBP: RIFF....WEBP
+  const riff = buffer.subarray(0, 4).toString("ascii");
+  const webp = buffer.subarray(8, 12).toString("ascii");
+  if (riff === "RIFF" && webp === "WEBP") {
+    return { ext: ".webp", mime: "image/webp" };
+  }
+
+  return null;
+}
+
+export function sha256Hex(value: string): string {
+  return crypto.createHash("sha256").update(value).digest("hex");
+}
+
+/**
+ * SQLite-backed rate limiter so lockouts persist across reloads/restarts.
+ */
+export function checkRateLimit(
+  attemptKey: string,
+  maxAttempts = 5,
+  lockMinutes = 15
+): { allowed: boolean; remainingMinutes: number; count: number } {
+  const db = getDb();
+  const row = db
+    .prepare(
+      "SELECT count, locked_until FROM login_attempts WHERE attempt_key = ?"
+    )
+    .get(attemptKey) as { count: number; locked_until: string } | undefined;
+
+  if (!row) {
+    return { allowed: true, remainingMinutes: 0, count: 0 };
+  }
+
+  if (row.locked_until) {
+    const lockedUntilMs = new Date(row.locked_until).getTime();
+    const now = Date.now();
+    if (lockedUntilMs > now) {
+      const remainingMinutes = Math.max(
+        1,
+        Math.ceil((lockedUntilMs - now) / (60 * 1000))
+      );
+      return {
+        allowed: false,
+        remainingMinutes,
+        count: Number(row.count),
+      };
+    }
+    // Lock expired — reset
+    db.prepare("DELETE FROM login_attempts WHERE attempt_key = ?").run(attemptKey);
+    return { allowed: true, remainingMinutes: 0, count: 0 };
+  }
+
+  if (Number(row.count) >= maxAttempts) {
+    const lockedUntil = new Date(Date.now() + lockMinutes * 60 * 1000).toISOString();
+    db.prepare(
+      "UPDATE login_attempts SET locked_until = ?, updated_at = datetime('now') WHERE attempt_key = ?"
+    ).run(lockedUntil, attemptKey);
+    return {
+      allowed: false,
+      remainingMinutes: lockMinutes,
+      count: Number(row.count),
+    };
+  }
+
+  return { allowed: true, remainingMinutes: 0, count: Number(row.count) };
+}
+
+export function recordFailedAttempt(
+  attemptKey: string,
+  maxAttempts = 5,
+  lockMinutes = 15
+): { locked: boolean; count: number; remainingAttempts: number } {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT count FROM login_attempts WHERE attempt_key = ?")
+    .get(attemptKey) as { count: number } | undefined;
+
+  const nextCount = row ? Number(row.count) + 1 : 1;
+  const shouldLock = nextCount >= maxAttempts;
+  const lockedUntil = shouldLock
+    ? new Date(Date.now() + lockMinutes * 60 * 1000).toISOString()
+    : "";
+
+  if (row) {
+    db.prepare(
+      "UPDATE login_attempts SET count = ?, locked_until = ?, updated_at = datetime('now') WHERE attempt_key = ?"
+    ).run(nextCount, lockedUntil, attemptKey);
+  } else {
+    db.prepare(
+      "INSERT INTO login_attempts (attempt_key, count, locked_until, updated_at) VALUES (?, ?, ?, datetime('now'))"
+    ).run(attemptKey, nextCount, lockedUntil);
+  }
+
+  return {
+    locked: shouldLock,
+    count: nextCount,
+    remainingAttempts: Math.max(0, maxAttempts - nextCount),
+  };
+}
+
+export function clearRateLimit(attemptKey: string): void {
+  const db = getDb();
+  db.prepare("DELETE FROM login_attempts WHERE attempt_key = ?").run(attemptKey);
+}
+
+/**
+ * Writes an audit event to security_logs (never pass secrets/passwords into details!).
+ */
+export function logSecurityEvent(
+  eventType: string,
+  actor: string,
+  details: string
+): void {
+  try {
+    const db = getDb();
+    db.prepare(
+      "INSERT INTO security_logs (event_type, actor, details) VALUES (?, ?, ?)"
+    ).run(
+      sanitizeText(eventType, 60),
+      sanitizeText(actor, 120),
+      sanitizeText(details, 300)
+    );
+  } catch {
+    // Do not break user flow if audit logging fails
+  }
+}
+
+/**
+ * Cloudflare Turnstile server-side verification helper.
+ * When TURNSTILE_SECRET_KEY is not configured (local dev), it safely returns ok: true.
+ */
+export async function verifyTurnstileToken(
+  token: string | null | undefined,
+  remoteIp?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  if (!secret) {
+    return { ok: true };
+  }
+  if (!token || token.trim().length < 10) {
+    return {
+      ok: false,
+      error: "নিরাপত্তা যাচাই (Turnstile) সম্পন্ন হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+    };
+  }
+  try {
+    const body = new URLSearchParams({ secret, response: token.trim() });
+    if (remoteIp) body.set("remoteip", remoteIp);
+    const res = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        body,
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      }
+    );
+    const data = (await res.json()) as { success?: boolean };
+    if (!data.success) {
+      return {
+        ok: false,
+        error: "বট যাচাই ব্যর্থ হয়েছে। অনুগ্রহ করে পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।",
+      };
+    }
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      error: "নিরাপত্তা যাচাই সার্ভারে সংযোগ করা যায়নি। একটু পর আবার চেষ্টা করুন।",
+    };
+  }
+}

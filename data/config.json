@@ -1,0 +1,69 @@
+{
+  "site_name": "Naturique",
+  "site_name_bn": "ন্যাচুরিক (Naturique)",
+  "tagline": "প্রকৃতির বিশুদ্ধতা, সুস্থতার নিশ্চয়তা",
+  "tagline_en": "Nature's Purity, Guaranteed Wellness",
+  "phone": "01738625136",
+  "phone_display": "Call: 01738625136",
+  "whatsapp": "8801738625136",
+  "whatsapp_url": "https://wa.me/8801738625136",
+  "email": "support@naturique.com.bd",
+  "address": "ঢাকা, বাংলাদেশ",
+  "address_en": "Dhaka, Bangladesh",
+  "currency": "৳",
+  "delivery_inside_dhaka": 80,
+  "delivery_outside_dhaka": 150,
+  "free_delivery_threshold": 1500,
+  "hero_sliders": [
+    {
+      "image": "/images/bd1.webp",
+      "title": "১০০% খাঁটি ও বিশুদ্ধ অর্গানিক খাদ্যপণ্য",
+      "title_en": "Nature's Finest Ghee, Honey & Cold-Pressed Oils",
+      "subtitle": "আপনার এবং আপনার পরিবারের সুস্থতার জন্য প্রাকৃতিক খাবার",
+      "subtitle_en": "Ethically sourced, pure organic essentials delivered fresh to your home."
+    },
+    {
+      "image": "/images/BD2.webp",
+      "title": "সেরা মানের পণ্য, দ্রুততম হোম ডেলিভারি",
+      "title_en": "Premium Quality, Fast Home Delivery",
+      "subtitle": "সারা দেশে ক্যাশ অন ডেলিভারি সুবিধা",
+      "subtitle_en": "Cash on Delivery available all over Bangladesh."
+    }
+  ],
+  "features": [
+    {
+      "icon": "/images/1o.webp",
+      "title": "অর্গানিক পণ্য",
+      "title_en": "100% Organic",
+      "desc": "১০০% খাঁটি ও প্রাকৃতিক উপাদান",
+      "desc_en": "Pure & natural ingredients"
+    },
+    {
+      "icon": "/images/2s.webp",
+      "title": "দ্রুত ডেলিভারি",
+      "title_en": "Fast Delivery",
+      "desc": "সারা দেশে দ্রুত হোম ডেলিভারি",
+      "desc_en": "Quick nationwide delivery"
+    },
+    {
+      "icon": "/images/3s.webp",
+      "title": "ক্যাশ অন ডেলিভারি",
+      "title_en": "Cash on Delivery",
+      "desc": "পণ্য হাতে পেয়ে মূল্য পরিশোধ",
+      "desc_en": "Pay safely after receiving"
+    },
+    {
+      "icon": "/images/4d.webp",
+      "title": "সহজ সাপোর্ট",
+      "title_en": "WhatsApp Support",
+      "desc": "যেকোনো প্রয়োজনে সরাসরি কল বা মেসেজ",
+      "desc_en": "Direct call & WhatsApp help"
+    }
+  ],
+  "social_links": {
+    "facebook": "https://facebook.com",
+    "twitter": "https://twitter.com",
+    "youtube": "https://youtube.com",
+    "instagram": "https://instagram.com"
+  }
+}

@@ -1,0 +1,21 @@
+import { getCategories, getProducts, getSiteConfig } from "@/lib/data";
+import { TrackOrderClient } from "@/components/order/TrackOrderClient";
+
+export const metadata = {
+  title: "অর্ডার ট্র্যাক করুন — Naturique",
+  description: "আপনার অর্ডার কোড ও মোবাইল নম্বর দিয়ে অর্ডারের বর্তমান অবস্থা জানুন।",
+};
+
+export default function TrackOrderPage() {
+  const config = getSiteConfig();
+  const categories = getCategories();
+  const products = getProducts();
+
+  return (
+    <TrackOrderClient
+      config={config}
+      categories={categories}
+      products={products}
+    />
+  );
+}

@@ -1,0 +1,58 @@
+[
+  {
+    "id": 19,
+    "name": "ঘি",
+    "slug": "ghee",
+    "count": 5,
+    "image": "/images/sq/ghee-main.jpg"
+  },
+  {
+    "id": 15,
+    "name": "মধু",
+    "slug": "honey",
+    "count": 6,
+    "image": "/images/sq/honey-main.jpg"
+  },
+  {
+    "id": 20,
+    "name": "তেল",
+    "slug": "oil",
+    "count": 5,
+    "image": "/images/sq/oil-main.jpg"
+  },
+  {
+    "id": 21,
+    "name": "খেজুর",
+    "slug": "dates",
+    "count": 5,
+    "image": "/images/sq/dates-main.jpg"
+  },
+  {
+    "id": 23,
+    "name": "বাদাম",
+    "slug": "nuts",
+    "count": 5,
+    "image": "/images/sq/almonds.jpg"
+  },
+  {
+    "id": 22,
+    "name": "মসলা",
+    "slug": "spices",
+    "count": 6,
+    "image": "/images/sq/turmeric.jpg"
+  },
+  {
+    "id": 24,
+    "name": "চা ও ভেষজ",
+    "slug": "herbs",
+    "count": 4,
+    "image": "/images/sq/tea.jpg"
+  },
+  {
+    "id": 25,
+    "name": "সুপারফুড ও গুড়",
+    "slug": "wellness",
+    "count": 6,
+    "image": "/images/catalog/wellness-245-1.jpg"
+  }
+]
