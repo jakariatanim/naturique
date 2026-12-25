@@ -9,7 +9,7 @@ import {
   createCustomerSession,
   upsertCustomerBySocial,
 } from "@/lib/customer-auth";
-import { logSecurityEvent } from "@/lib/security";
+import { isSafeInternalPath, logSecurityEvent } from "@/lib/security";
 
 export async function GET(request: NextRequest) {
   const auth0 = getAuth0Config();
@@ -21,15 +21,20 @@ export async function GET(request: NextRequest) {
   const provider: "google" | "facebook" =
     providerRaw === "facebook" ? "facebook" : "google";
 
-  const safeReturnTo =
-    returnTo.startsWith("/") && !returnTo.startsWith("//")
-      ? returnTo
-      : "/checkout";
+  const safeReturnTo = isSafeInternalPath(returnTo, "/checkout");
+
+  const redirectWithError = (code: string) => {
+    const url = new URL(safeReturnTo, auth0.appBaseUrl);
+    url.searchParams.set("authError", code);
+    const res = NextResponse.redirect(url);
+    res.cookies.delete(OAUTH_STATE_COOKIE);
+    res.cookies.delete(OAUTH_RETURN_COOKIE);
+    res.cookies.delete(OAUTH_PROVIDER_COOKIE);
+    return res;
+  };
 
   if (!auth0.configured || !code || !state || !storedState || state !== storedState) {
-    return NextResponse.redirect(
-      new URL(`${safeReturnTo}?authError=oauth_state_invalid`, auth0.appBaseUrl)
-    );
+    return redirectWithError("oauth_state_invalid");
   }
 
   try {
@@ -46,25 +51,19 @@ export async function GET(request: NextRequest) {
     });
 
     if (!tokenRes.ok) {
-      return NextResponse.redirect(
-        new URL(`${safeReturnTo}?authError=token_exchange_failed`, auth0.appBaseUrl)
-      );
+      return redirectWithError("token_exchange_failed");
     }
 
     const tokenData = (await tokenRes.json()) as { access_token?: string };
     if (!tokenData.access_token) {
-      return NextResponse.redirect(
-        new URL(`${safeReturnTo}?authError=missing_access_token`, auth0.appBaseUrl)
-      );
+      return redirectWithError("missing_access_token");
     }
 
     const profileRes = await fetch(`https://${auth0.domain}/userinfo`, {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
     });
     if (!profileRes.ok) {
-      return NextResponse.redirect(
-        new URL(`${safeReturnTo}?authError=userinfo_failed`, auth0.appBaseUrl)
-      );
+      return redirectWithError("userinfo_failed");
     }
 
     const profile = (await profileRes.json()) as {
@@ -77,14 +76,10 @@ export async function GET(request: NextRequest) {
 
     const email = (profile.email || "").trim().toLowerCase();
     if (!email) {
-      return NextResponse.redirect(
-        new URL(`${safeReturnTo}?authError=email_missing`, auth0.appBaseUrl)
-      );
+      return redirectWithError("email_missing");
     }
     if (profile.email_verified === false) {
-      return NextResponse.redirect(
-        new URL(`${safeReturnTo}?authError=email_not_verified`, auth0.appBaseUrl)
-      );
+      return redirectWithError("email_not_verified");
     }
 
     const customer = await upsertCustomerBySocial({
@@ -105,8 +100,6 @@ export async function GET(request: NextRequest) {
     response.cookies.delete(OAUTH_PROVIDER_COOKIE);
     return response;
   } catch {
-    return NextResponse.redirect(
-      new URL(`${safeReturnTo}?authError=oauth_error`, auth0.appBaseUrl)
-    );
+    return redirectWithError("oauth_error");
   }
 }

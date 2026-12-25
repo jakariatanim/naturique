@@ -63,6 +63,7 @@ export function ContactClient({
   const [previewUrl, setPreviewUrl] = useState("");
   const [fileName, setFileName] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -75,11 +76,13 @@ export function ContactClient({
       const res = await submitContactMessageAction(formData);
       if (!res.ok) {
         setError(res.error || "বার্তা পাঠানো যায়নি");
+        setTurnstileResetKey((k) => k + 1);
         return;
       }
       form.reset();
       setPreviewUrl("");
       setFileName("");
+      setTurnstileResetKey((k) => k + 1);
       setSubmitted(true);
     });
   };
@@ -444,7 +447,7 @@ export function ContactClient({
                     </p>
                   </div>
 
-                  <TurnstileWidget onToken={setTurnstileToken} />
+                  <TurnstileWidget onToken={setTurnstileToken} resetKey={turnstileResetKey} />
 
                   <div className="flex justify-end">
                     <button

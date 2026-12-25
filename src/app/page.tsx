@@ -1,5 +1,5 @@
 import { getCategories, getProducts, getSiteConfig } from "@/lib/data";
-import { dbGetApprovedHomeReviews, dbGetSettings } from "@/lib/db";
+import { dbGetActiveCoupons, dbGetApprovedHomeReviews, dbGetSettings } from "@/lib/db";
 import { HomeClient } from "@/components/home/HomeClient";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,7 @@ export default async function HomePage() {
   const products = await getProducts();
   const initialReviews = await dbGetApprovedHomeReviews(6);
   const settings = await dbGetSettings();
+  const coupons = await dbGetActiveCoupons();
 
   return (
     <HomeClient
@@ -18,6 +19,7 @@ export default async function HomePage() {
       products={products}
       initialReviews={initialReviews}
       settings={settings}
+      coupons={coupons}
     />
   );
 }

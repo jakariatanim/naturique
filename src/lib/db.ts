@@ -500,6 +500,31 @@ export async function dbGetCoupons(): Promise<CouponRecord[]> {
   }));
 }
 
+export async function dbGetActiveCoupons(): Promise<
+  {
+    code: string;
+    title: string;
+    badge: string;
+    condition: string;
+    minSubtotal: number;
+    type: "percent" | "fixed";
+    value: number;
+  }[]
+> {
+  const all = await dbGetCoupons();
+  return all
+    .filter((c) => c.active)
+    .map((c) => ({
+      code: c.code,
+      title: c.title,
+      badge: c.badge,
+      condition: c.condition,
+      minSubtotal: c.min_subtotal,
+      type: c.type,
+      value: c.value,
+    }));
+}
+
 export interface CustomerAddressRecord {
   id: number;
   customer_id: number;

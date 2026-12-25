@@ -35,7 +35,8 @@ import { CUSTOM_UNION_OPTION, formatFullBdAddress } from "@/lib/bd-locations";
 import { COMBO_THUMBNAIL } from "@/lib/combos";
 import {
   ALL_COUPONS,
-  evaluateCoupon,
+  type CouponDefinition,
+  evaluateCouponFromList,
   FREE_DELIVERY_THRESHOLD,
 } from "@/lib/coupons";
 import type { CustomerUser } from "@/lib/customer-auth";
@@ -53,6 +54,7 @@ interface CheckoutClientProps {
   config: SiteConfig;
   categories: Category[];
   products: Product[];
+  coupons?: CouponDefinition[];
   initialCustomer: CustomerUser | null;
   initialSavedAddresses: CustomerAddressRecord[];
   auth0Configured: boolean;
@@ -72,10 +74,16 @@ export function CheckoutClient({
   config,
   categories,
   products,
+  coupons,
   initialCustomer,
   initialSavedAddresses,
   auth0Configured,
 }: CheckoutClientProps) {
+  const availableCoupons = coupons ?? ALL_COUPONS;
+  const freeDeliveryThreshold =
+    Number(config.free_delivery_threshold) > 0
+      ? Number(config.free_delivery_threshold)
+      : FREE_DELIVERY_THRESHOLD;
   const { items, subtotal, updateQuantity, removeItem, clearCart, saveOrder } =
     useCart();
   const { t } = useLanguage();
@@ -97,6 +105,7 @@ export function CheckoutClient({
   const [saveAddressLabel, setSaveAddressLabel] = useState("বাসা");
   const [honeypot, setHoneypot] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const [step, setStep] = useState<CheckoutStep>(1);
   const [customerName, setCustomerName] = useState(
@@ -177,10 +186,10 @@ export function CheckoutClient({
     }
   };
 
-  const isFreeDelivery = subtotal >= FREE_DELIVERY_THRESHOLD;
+  const isFreeDelivery = subtotal >= freeDeliveryThreshold;
   const freeDeliveryProgress = Math.min(
     100,
-    Math.round((subtotal / FREE_DELIVERY_THRESHOLD) * 100)
+    Math.round((subtotal / freeDeliveryThreshold) * 100)
   );
   const cleanedPhone = normalizeBdPhone(phone);
   const isPhoneValid = /^01[3-9]\d{8}$/.test(cleanedPhone);
@@ -188,7 +197,7 @@ export function CheckoutClient({
 
   // Live coupon re-evaluation whenever cart subtotal changes
   const liveCouponEval = appliedCouponCode
-    ? evaluateCoupon(appliedCouponCode, subtotal)
+    ? evaluateCouponFromList(appliedCouponCode, subtotal, availableCoupons)
     : null;
   const appliedCoupon =
     liveCouponEval && liveCouponEval.ok
@@ -217,7 +226,7 @@ export function CheckoutClient({
   };
 
   const applyCouponCode = (rawCode: string) => {
-    const res = evaluateCoupon(rawCode, subtotal);
+    const res = evaluateCouponFromList(rawCode, subtotal, availableCoupons);
     if (!res.ok) {
       setAppliedCouponCode(null);
       setCouponMessage({ ok: false, text: res.message });
@@ -344,6 +353,7 @@ export function CheckoutClient({
           result.error ||
             t("অর্ডার সম্পন্ন করা যায়নি", "Could not place your order")
         );
+        setTurnstileResetKey((k) => k + 1);
         return;
       }
 
@@ -392,6 +402,7 @@ export function CheckoutClient({
           "Something went wrong. Please try again."
         )
       );
+      setTurnstileResetKey((k) => k + 1);
     } finally {
       setSubmitting(false);
     }
@@ -629,7 +640,7 @@ export function CheckoutClient({
                   <div className="mt-4 rounded-lg border border-forest/20 bg-photo-tile/70 px-3.5 py-2.5 text-xs text-forest">
                     {isFreeDelivery ? (
                       <span className="font-medium text-[#1F6E4A]">
-                        অভিনন্দন! ৳ {toBn(FREE_DELIVERY_THRESHOLD)}+ অর্ডারে ফ্রি ডেলিভারি পেয়েছেন
+                        অভিনন্দন! ৳ {toBn(freeDeliveryThreshold)}+ অর্ডারে ফ্রি ডেলিভারি পেয়েছেন
                       </span>
                     ) : (
                       <span>
@@ -637,7 +648,7 @@ export function CheckoutClient({
                         <strong className="tabular-nums">
                           ৳{" "}
                           {toBn(
-                            (FREE_DELIVERY_THRESHOLD - subtotal).toLocaleString(
+                            (freeDeliveryThreshold - subtotal).toLocaleString(
                               "en-US"
                             )
                           )}
@@ -1410,7 +1421,10 @@ export function CheckoutClient({
                   </div>
 
                   <div className="mt-4 flex flex-col gap-2.5">
-                    <TurnstileWidget onToken={setTurnstileToken} />
+                    <TurnstileWidget
+                      onToken={setTurnstileToken}
+                      resetKey={turnstileResetKey}
+                    />
                     <div className="group relative">
                       <button
                         type="button"
@@ -1552,7 +1566,7 @@ export function CheckoutClient({
             </div>
 
             <div className="mt-4 space-y-2.5">
-              {ALL_COUPONS.map((c) => {
+              {availableCoupons.map((c) => {
                 const eligible = subtotal >= c.minSubtotal;
                 return (
                   <div

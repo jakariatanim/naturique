@@ -7,6 +7,7 @@ import {
   OAUTH_RETURN_COOKIE,
   OAUTH_STATE_COOKIE,
 } from "@/lib/auth0-config";
+import { isSafeInternalPath } from "@/lib/security";
 
 export async function GET(
   request: NextRequest,
@@ -18,10 +19,7 @@ export async function GET(
   }
 
   const returnToRaw = request.nextUrl.searchParams.get("returnTo") || "/checkout";
-  const safeReturnTo =
-    returnToRaw.startsWith("/") && !returnToRaw.startsWith("//")
-      ? returnToRaw
-      : "/checkout";
+  const safeReturnTo = isSafeInternalPath(returnToRaw, "/checkout");
 
   const auth0 = getAuth0Config();
   if (!auth0.configured) {

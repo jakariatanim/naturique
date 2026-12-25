@@ -8,12 +8,28 @@ import {
   StaggerGroup,
   StaggerItem,
 } from "@/components/common/MotionPrimitives";
-import { ALL_COUPONS, FREE_DELIVERY_THRESHOLD } from "@/lib/coupons";
+import {
+  ALL_COUPONS,
+  type CouponDefinition,
+  FREE_DELIVERY_THRESHOLD,
+} from "@/lib/coupons";
 import { toBn } from "@/lib/format";
 
-export function CouponPromoStrip() {
+interface CouponPromoStripProps {
+  coupons?: CouponDefinition[];
+  freeDeliveryThreshold?: number;
+}
+
+export function CouponPromoStrip({
+  coupons,
+  freeDeliveryThreshold,
+}: CouponPromoStripProps = {}) {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const featuredCoupons = ALL_COUPONS.slice(0, 2);
+  const featuredCoupons = (coupons ?? ALL_COUPONS).slice(0, 2);
+  const threshold =
+    Number(freeDeliveryThreshold) > 0
+      ? Number(freeDeliveryThreshold)
+      : FREE_DELIVERY_THRESHOLD;
 
   const handleCopy = (code: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -40,7 +56,7 @@ export function CouponPromoStrip() {
           <span className="inline-flex items-center justify-center gap-2 rounded-full border border-forest/20 bg-ivory px-4 py-1.5 text-xs font-medium text-forest">
             <Truck className="h-3.5 w-3.5 shrink-0 text-terracotta" />
             <span className="tabular-nums">
-              ৳{toBn(FREE_DELIVERY_THRESHOLD.toLocaleString("en-US"))}+ অর্ডারে সারাদেশে ফ্রি ডেলিভারি
+              ৳{toBn(threshold.toLocaleString("en-US"))}+ অর্ডারে সারাদেশে ফ্রি ডেলিভারি
             </span>
           </span>
         </div>
@@ -48,10 +64,13 @@ export function CouponPromoStrip() {
 
       {/* Boutique Ticket-Style Voucher Cards */}
       <StaggerGroup className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {featuredCoupons.map((c, idx) => {
+        {featuredCoupons.map((c) => {
           const isCopied = copiedCode === c.code;
-          const badgeLabel = idx === 0 ? `${toBn(10)}%` : `৳${toBn(50)}`;
-          const badgeSub = idx === 0 ? "ছাড়" : "অফ";
+          const badgeLabel =
+            c.type === "percent"
+              ? `${toBn(c.value)}%`
+              : `৳${toBn(c.value)}`;
+          const badgeSub = c.type === "percent" ? "ছাড়" : "অফ";
 
           return (
             <StaggerItem key={c.code}>

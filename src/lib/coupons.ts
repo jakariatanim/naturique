@@ -69,17 +69,18 @@ export const ALL_COUPONS: CouponDefinition[] = [
   },
 ];
 
-export function evaluateCoupon(
+export function evaluateCouponFromList(
   rawCode: string,
-  subtotal: number
+  subtotal: number,
+  coupons: CouponDefinition[]
 ): { ok: true; code: string; discount: number } | { ok: false; message: string } {
   const code = rawCode.trim().toUpperCase();
   if (!code) {
     return { ok: false, message: "অনুগ্রহ করে একটি কুপন কোড লিখুন" };
   }
-  const found = ALL_COUPONS.find((c) => c.code === code);
+  const found = coupons.find((c) => c.code.toUpperCase() === code);
   if (!found) {
-    return { ok: false, message: "সঠিক কুপন কোড দিন (যেমন: NATURIQUE10)" };
+    return { ok: false, message: "সঠিক বা সক্রিয় কুপন কোড দিন (যেমন: NATURIQUE10)" };
   }
   if (subtotal < found.minSubtotal) {
     return {
@@ -92,4 +93,11 @@ export function evaluateCoupon(
       ? Math.round((subtotal * found.value) / 100)
       : Math.min(found.value, subtotal);
   return { ok: true, code: found.code, discount };
+}
+
+export function evaluateCoupon(
+  rawCode: string,
+  subtotal: number
+): { ok: true; code: string; discount: number } | { ok: false; message: string } {
+  return evaluateCouponFromList(rawCode, subtotal, ALL_COUPONS);
 }

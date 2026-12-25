@@ -26,6 +26,7 @@ export function ReviewForm({
   const [error, setError] = useState<string>("");
   const [doneMessage, setDoneMessage] = useState<string>("");
   const [turnstileToken, setTurnstileToken] = useState<string>("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState<number>(0);
   const [isPending, startTransition] = useTransition();
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -63,11 +64,13 @@ export function ReviewForm({
       const res = await submitReviewAction(formData);
       if (!res.ok || !res.review) {
         setError(res.error || "রিভিউ জমা দেওয়া যায়নি");
+        setTurnstileResetKey((k) => k + 1);
         return;
       }
       form.reset();
       setPreviewUrl("");
       setRating(5);
+      setTurnstileResetKey((k) => k + 1);
       setDoneMessage("ধন্যবাদ! আপনার মূল্যবান অভিজ্ঞতা সফলভাবে যোগ হয়েছে।");
       onSuccess?.(res.review);
     });
@@ -207,7 +210,7 @@ export function ReviewForm({
         </div>
       </div>
 
-      <TurnstileWidget onToken={setTurnstileToken} />
+      <TurnstileWidget onToken={setTurnstileToken} resetKey={turnstileResetKey} />
 
       <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
         {onCancel && (

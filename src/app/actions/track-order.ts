@@ -68,17 +68,12 @@ export async function trackOrderAction(
     )
     .get<Record<string, unknown>>(orderCode);
 
-  if (!row) {
-    await recordFailedAttempt(rateKey, 10, 15);
-    return { ok: false, error: "এই অর্ডার কোডটি খুঁজে পাওয়া যায়নি" };
-  }
-
-  const storedPhone = normalizeBdPhone(String(row.phone || ""));
-  if (storedPhone !== phone) {
+  const storedPhone = row ? normalizeBdPhone(String(row.phone || "")) : "";
+  if (!row || storedPhone !== phone) {
     await recordFailedAttempt(rateKey, 10, 15);
     return {
       ok: false,
-      error: "অর্ডার কোড ও মোবাইল নম্বর মিলেনি। অনুগ্রহ করে আবার যাচাই করুন",
+      error: "অর্ডার কোড অথবা মোবাইল নম্বর সঠিক নয়। অনুগ্রহ করে আবার যাচাই করুন",
     };
   }
   await clearRateLimit(rateKey);

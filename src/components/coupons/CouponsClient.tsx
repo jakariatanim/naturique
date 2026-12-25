@@ -6,7 +6,11 @@ import { Check, Copy, Tag, Truck } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
-import { ALL_COUPONS, FREE_DELIVERY_THRESHOLD } from "@/lib/coupons";
+import {
+  ALL_COUPONS,
+  type CouponDefinition,
+  FREE_DELIVERY_THRESHOLD,
+} from "@/lib/coupons";
 import { toBn } from "@/lib/format";
 import type { Category, Product, SiteConfig } from "@/types";
 
@@ -14,13 +18,20 @@ interface CouponsClientProps {
   config: SiteConfig;
   categories: Category[];
   products: Product[];
+  coupons?: CouponDefinition[];
 }
 
 export function CouponsClient({
   config,
   categories,
   products,
+  coupons,
 }: CouponsClientProps) {
+  const activeCoupons = coupons ?? ALL_COUPONS;
+  const freeDeliveryThreshold =
+    Number(config.free_delivery_threshold) > 0
+      ? Number(config.free_delivery_threshold)
+      : FREE_DELIVERY_THRESHOLD;
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const handleCopy = (code: string) => {
@@ -41,7 +52,7 @@ export function CouponsClient({
             সকল কুপন ও বিশেষ অফার
           </h1>
           <p className="mx-auto mt-2 max-w-2xl text-sm text-cream/85 sm:text-base">
-            অর্ডারের পরিমাণ অনুযায়ী সেরা কুপন কোড বেছে নিন এবং ৳ {toBn(FREE_DELIVERY_THRESHOLD)}+ অর্ডারে ফ্রি ডেলিভারি উপভোগ করুন
+            অর্ডারের পরিমাণ অনুযায়ী সেরা কুপন কোড বেছে নিন এবং ৳ {toBn(freeDeliveryThreshold)}+ অর্ডারে ফ্রি ডেলিভারি উপভোগ করুন
           </p>
         </div>
       </section>
@@ -51,7 +62,7 @@ export function CouponsClient({
           <span className="flex items-center gap-2 font-medium text-forest">
             <Truck className="h-4 w-4 text-terracotta" />
             <span>
-              ৳ {toBn(FREE_DELIVERY_THRESHOLD)}+ টাকার পণ্য অর্ডার করলে সারাদেশে ডেলিভারি চার্জ সম্পূর্ণ ফ্রি
+              ৳ {toBn(freeDeliveryThreshold)}+ টাকার পণ্য অর্ডার করলে সারাদেশে ডেলিভারি চার্জ সম্পূর্ণ ফ্রি
             </span>
           </span>
           <span className="text-espresso-muted">
@@ -60,7 +71,7 @@ export function CouponsClient({
         </div>
 
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {ALL_COUPONS.map((c) => {
+          {activeCoupons.map((c) => {
             const isCopied = copiedCode === c.code;
             return (
               <div

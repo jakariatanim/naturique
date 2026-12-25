@@ -26,6 +26,7 @@ interface TurnstileWidgetProps {
   onToken: (token: string) => void;
   size?: "normal" | "compact" | "invisible";
   theme?: "light" | "dark" | "auto";
+  resetKey?: number;
 }
 
 const SCRIPT_ID = "cf-turnstile-script";
@@ -34,14 +35,32 @@ export function TurnstileWidget({
   onToken,
   size = "invisible",
   theme = "light",
+  resetKey = 0,
 }: TurnstileWidgetProps) {
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "";
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onTokenRef = useRef(onToken);
   onTokenRef.current = onToken;
+  const didMountRef = useRef(false);
   const uid = useId();
   const [status, setStatus] = useState<"idle" | "verified" | "error">("idle");
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    onTokenRef.current("");
+    setStatus("idle");
+    if (widgetIdRef.current && window.turnstile?.reset) {
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+      } catch {
+        setStatus("error");
+      }
+    }
+  }, [resetKey]);
 
   useEffect(() => {
     if (!siteKey) return;

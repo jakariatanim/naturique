@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import { serverHasPermission } from "@/lib/permissions-server";
-import { dbGetSettings, getDb } from "@/lib/db";
+import { dbGetActiveCoupons, dbGetSettings, getDb } from "@/lib/db";
 import {
   isHoneypotTriggered,
   sanitizeText,
@@ -20,7 +20,7 @@ import {
   getReadyComboById,
   mergeReadyCombos,
 } from "@/lib/combos";
-import { FREE_DELIVERY_THRESHOLD, evaluateCoupon } from "@/lib/coupons";
+import { FREE_DELIVERY_THRESHOLD, evaluateCouponFromList } from "@/lib/coupons";
 import { normalizeBdPhone } from "@/lib/format";
 import { getProductVariants } from "@/lib/variants";
 import type { DeliveryArea, PlacedOrder } from "@/context/CartContext";
@@ -280,12 +280,13 @@ export async function createOrderAction(
     0
   );
 
-  // Authoritative server-side coupon evaluation
+  // Authoritative server-side coupon evaluation (backed by D1 coupons table)
   let couponCode = "";
   let discountAmount = 0;
   const rawCoupon = String(input.couponCode || "").trim();
   if (rawCoupon) {
-    const couponRes = evaluateCoupon(rawCoupon, subtotal);
+    const activeCoupons = await dbGetActiveCoupons();
+    const couponRes = evaluateCouponFromList(rawCoupon, subtotal, activeCoupons);
     if (!couponRes.ok) {
       return { ok: false, error: couponRes.message };
     }
@@ -379,10 +380,15 @@ export async function updateOrderStatusAction(
     return { ok: false, error: "অবৈধ স্ট্যাটাস" };
   }
 
+  const numericOrderId = Number(orderId);
+  if (!Number.isInteger(numericOrderId) || numericOrderId <= 0) {
+    return { ok: false, error: "অবৈধ অর্ডার আইডি" };
+  }
+
   const db = getDb();
   await db.prepare("UPDATE orders SET status = ? WHERE id = ?").run(
     status,
-    Number(orderId)
+    numericOrderId
   );
   revalidatePath("/admin");
   return { ok: true };

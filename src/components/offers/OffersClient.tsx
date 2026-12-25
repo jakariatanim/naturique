@@ -10,6 +10,7 @@ import { CouponPromoStrip } from "@/components/common/CouponPromoStrip";
 import { useCart } from "@/context/CartContext";
 import { toBn } from "@/lib/format";
 import { useLanguage } from "@/lib/i18n";
+import type { CouponDefinition } from "@/lib/coupons";
 import type { Category, Product, SiteConfig } from "@/types";
 
 interface OffersClientProps {
@@ -17,6 +18,7 @@ interface OffersClientProps {
   categories: Category[];
   products: Product[];
   settings?: Record<string, string>;
+  coupons?: CouponDefinition[];
 }
 
 export function OffersClient({
@@ -24,6 +26,7 @@ export function OffersClient({
   categories,
   products,
   settings = {},
+  coupons,
 }: OffersClientProps) {
   const { t } = useLanguage();
   const { addItem, openDrawer } = useCart();
@@ -136,7 +139,10 @@ export function OffersClient({
           </div>
         )}
 
-        <CouponPromoStrip />
+        <CouponPromoStrip
+          coupons={coupons}
+          freeDeliveryThreshold={config.free_delivery_threshold}
+        />
 
         {visibleProducts.length > 0 ? (
           <div className="mt-8 space-y-6">

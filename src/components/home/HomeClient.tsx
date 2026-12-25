@@ -25,6 +25,7 @@ import { ReviewForm } from "@/components/common/ReviewForm";
 import { HOME_FAQ_ITEMS } from "@/lib/faqs";
 import { toBn } from "@/lib/format";
 import { mergeHomeLayout, type HomeSectionKey } from "@/lib/home-layout";
+import type { CouponDefinition } from "@/lib/coupons";
 import type { ReviewRecord } from "@/lib/db";
 import type { Category, Product, SiteConfig } from "@/types";
 
@@ -34,6 +35,7 @@ interface HomeClientProps {
   products: Product[];
   initialReviews?: ReviewRecord[];
   settings?: Record<string, string>;
+  coupons?: CouponDefinition[];
 }
 
 const DEFAULT_REVIEWS: ReviewRecord[] = [
@@ -84,6 +86,7 @@ export function HomeClient({
   products,
   initialReviews = [],
   settings = {},
+  coupons,
 }: HomeClientProps) {
   const [reviews, setReviews] = useState<ReviewRecord[]>(
     initialReviews.length > 0 ? initialReviews : DEFAULT_REVIEWS
@@ -273,7 +276,13 @@ export function HomeClient({
               );
             }
             if (key === "coupons") {
-              return <CouponPromoStrip key={key} />;
+              return (
+                <CouponPromoStrip
+                  key={key}
+                  coupons={coupons}
+                  freeDeliveryThreshold={config.free_delivery_threshold}
+                />
+              );
             }
             if (key === "dual_promo") {
               return (

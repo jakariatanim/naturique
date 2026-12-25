@@ -36,6 +36,7 @@ export function ComplaintClient({
   const [complaintCode, setComplaintCode] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -65,10 +66,12 @@ export function ComplaintClient({
       const res = await submitComplaintAction(formData);
       if (!res.ok) {
         setError(res.error || "অভিযোগ জমা দেওয়া যায়নি");
+        setTurnstileResetKey((k) => k + 1);
         return;
       }
       form.reset();
       setPreviewUrl(null);
+      setTurnstileResetKey((k) => k + 1);
       setComplaintCode(res.code || "CMP-RECEIVED");
     });
   };
@@ -259,7 +262,7 @@ export function ComplaintClient({
                 )}
               </div>
 
-              <TurnstileWidget onToken={setTurnstileToken} />
+              <TurnstileWidget onToken={setTurnstileToken} resetKey={turnstileResetKey} />
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button
