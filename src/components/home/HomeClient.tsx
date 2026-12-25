@@ -373,28 +373,25 @@ export function HomeClient({
                     </p>
                   </div>
 
-                  <StaggerGroup className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                  <StaggerGroup className="grid grid-cols-1 gap-3.5 sm:gap-5 md:grid-cols-3">
                     {reviews.slice(0, 6).map((r) => (
                       <StaggerItem
                         key={r.id}
-                        className="flex flex-col justify-between rounded-xl border border-sand bg-ivory p-6 text-center transition-colors duration-300 hover:border-forest"
+                        className="grid grid-cols-[100px_1fr] items-center gap-3.5 rounded-xl border border-sand bg-ivory p-4 transition-colors duration-300 hover:border-forest sm:p-5"
                       >
-                        <div className="flex flex-col items-center">
-                          <StarRatingDisplay rating={r.rating} size="sm" showValue />
-                          <p className="mt-3 text-sm leading-relaxed text-espresso">
-                            &ldquo;{r.comment}&rdquo;
-                          </p>
-                        </div>
-                        <div className="mt-4 flex items-center justify-center gap-3 border-t border-sand pt-3.5">
+                        {/* Left Column: Centered Avatar + Name + Location */}
+                        <div className="flex flex-col items-center border-r border-sand/70 pr-3 text-center">
                           {r.image_path ? (
                             <img
                               src={r.image_path}
                               alt={r.customer_name}
-                              className="h-10 w-10 shrink-0 rounded-full border border-sand object-cover"
+                              loading="lazy"
+                              decoding="async"
+                              className="h-11 w-11 shrink-0 rounded-full border border-sand object-cover"
                             />
                           ) : (
                             <span
-                              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-sand bg-photo-tile text-espresso-muted"
+                              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-sand bg-photo-tile text-espresso-muted"
                               aria-hidden="true"
                             >
                               <svg
@@ -407,14 +404,20 @@ export function HomeClient({
                               </svg>
                             </span>
                           )}
-                          <div className="min-w-0 text-left">
-                            <p className="truncate text-sm font-semibold text-forest">
-                              {r.customer_name}
-                            </p>
-                            <p className="truncate text-xs text-espresso-muted">
-                              {r.location}
-                            </p>
-                          </div>
+                          <p className="mt-2 w-full truncate text-xs font-semibold leading-tight text-forest">
+                            {r.customer_name}
+                          </p>
+                          <p className="mt-0.5 w-full truncate text-[10px] leading-tight text-espresso-muted">
+                            {r.location}
+                          </p>
+                        </div>
+
+                        {/* Right Column: Rating First + Experience Comment */}
+                        <div className="min-w-0 text-left">
+                          <StarRatingDisplay rating={r.rating} size="sm" showValue />
+                          <p className="mt-2 text-xs leading-relaxed text-espresso sm:text-sm">
+                            &ldquo;{r.comment}&rdquo;
+                          </p>
                         </div>
                       </StaggerItem>
                     ))}

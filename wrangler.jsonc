@@ -21,7 +21,9 @@
     "run_worker_first": [
       "/*",
       "!/_next/static/*",
-      "!/*/_next/static/*"
+      "!/*/_next/static/*",
+      "!/images/*",
+      "!/favicon.ico"
     ]
   }
 }

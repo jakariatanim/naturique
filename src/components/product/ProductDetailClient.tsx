@@ -485,78 +485,81 @@ export function ProductDetailClient({
             </div>
           )}
 
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {productReviews.map((rev) => (
-              <div
-                key={rev.id}
-                className="flex flex-col justify-between rounded-xl border border-sand bg-ivory p-5"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      {(() => {
-                        const avatarMap: Record<string, string | null> = {
-                          "তানভীর আহমেদ": "/images/reviews/avatar-male-1.jpg",
-                          "ফারজানা রহমান": "/images/reviews/avatar-female-1.jpg",
-                          "কামরুল হাসান": "/images/reviews/avatar-male-2.jpg",
-                          "নুসরাত জাহান": "/images/reviews/avatar-senior-female.jpg",
-                          "সাইফুল ইসলাম": "/images/reviews/avatar-senior-male.jpg",
-                          "মেহজাবীন আক্তার": null,
-                        };
-                        const avatar = avatarMap[rev.customer_name] ?? null;
-                        return avatar ? (
-                          <img
-                            src={avatar}
-                            alt={rev.customer_name}
-                            className="h-9 w-9 shrink-0 rounded-full border border-sand object-cover"
-                          />
-                        ) : (
-                          <span
-                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-sand bg-photo-tile text-espresso-muted"
-                            aria-hidden="true"
-                          >
-                            <svg
-                              viewBox="0 0 24 24"
-                              className="h-5 w-5"
-                              fill="currentColor"
-                            >
-                              <circle cx="12" cy="8.5" r="4" />
-                              <path d="M4.5 19.5c0-3.6 3.4-6 7.5-6s7.5 2.4 7.5 6v1h-15v-1Z" />
-                            </svg>
-                          </span>
-                        );
-                      })()}
-                      <div>
-                        <p className="text-sm font-semibold text-forest">
-                          {rev.customer_name}
-                        </p>
-                        <p className="text-xs text-espresso-muted">
-                          {rev.location}
-                        </p>
-                      </div>
-                    </div>
-                    <StarRatingDisplay rating={rev.rating} size="sm" showValue />
+          <div className="mt-5 grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
+            {productReviews.map((rev) => {
+              const avatarMap: Record<string, string | null> = {
+                "তানভীর আহমেদ": "/images/reviews/avatar-male-1.jpg",
+                "ফারজানা রহমান": "/images/reviews/avatar-female-1.jpg",
+                "কামরুল হাসান": "/images/reviews/avatar-male-2.jpg",
+                "নুসরাত জাহান": "/images/reviews/avatar-senior-female.jpg",
+                "সাইফুল ইসলাম": "/images/reviews/avatar-senior-male.jpg",
+                "মেহজাবীন আক্তার": "/images/reviews/avatar-female-1.jpg",
+              };
+              const avatar = avatarMap[rev.customer_name] ?? null;
+              return (
+                <div
+                  key={rev.id}
+                  className="grid grid-cols-[100px_1fr] items-start gap-3.5 rounded-xl border border-sand bg-ivory p-4 sm:p-5"
+                >
+                  {/* Left Column: Centered Avatar + Name + Location */}
+                  <div className="flex flex-col items-center border-r border-sand/70 pr-3 text-center">
+                    {avatar ? (
+                      <img
+                        src={avatar}
+                        alt={rev.customer_name}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-11 w-11 shrink-0 rounded-full border border-sand object-cover"
+                      />
+                    ) : (
+                      <span
+                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-sand bg-photo-tile text-espresso-muted"
+                        aria-hidden="true"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="h-6 w-6"
+                          fill="currentColor"
+                        >
+                          <circle cx="12" cy="8.5" r="4" />
+                          <path d="M4.5 19.5c0-3.6 3.4-6 7.5-6s7.5 2.4 7.5 6v1h-15v-1Z" />
+                        </svg>
+                      </span>
+                    )}
+                    <p className="mt-2 w-full truncate text-xs font-semibold leading-tight text-forest">
+                      {rev.customer_name}
+                    </p>
+                    <p className="mt-0.5 w-full truncate text-[10px] leading-tight text-espresso-muted">
+                      {rev.location}
+                    </p>
                   </div>
-                  <p className="mt-3 text-sm leading-relaxed text-espresso">
-                    {rev.comment}
-                  </p>
+
+                  {/* Right Column: Rating + Comment + Compact Photo */}
+                  <div className="min-w-0 text-left">
+                    <StarRatingDisplay rating={rev.rating} size="sm" showValue />
+                    <p className="mt-2 text-xs leading-relaxed text-espresso sm:text-sm">
+                      {rev.comment}
+                    </p>
+                    {rev.image_path && (
+                      <a
+                        href={rev.image_path}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2.5 inline-block overflow-hidden rounded-lg border border-sand bg-photo-tile"
+                      >
+                        <img
+                          src={rev.image_path}
+                          alt={`${rev.customer_name} রিভিউ ছবি`}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-16 w-16 object-cover transition-transform hover:scale-105"
+                        />
+                      </a>
+                    )}
+                  </div>
                 </div>
-                {rev.image_path && (
-                  <a
-                    href={rev.image_path}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-block self-start overflow-hidden rounded-lg border border-sand bg-photo-tile"
-                  >
-                    <img
-                      src={rev.image_path}
-                      alt={`${rev.customer_name} রিভিউ ছবি`}
-                      className="h-20 w-20 object-cover transition-transform hover:scale-105"
-                    />
-                  </a>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
 
