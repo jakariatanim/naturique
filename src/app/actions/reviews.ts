@@ -10,6 +10,7 @@ import {
   detectImageFormat,
   HONEYPOT_FIELD_NAME,
   isHoneypotTriggered,
+  isSafeImageUrl,
   MAX_IMAGE_UPLOAD_BYTES,
   sanitizeText,
   verifyTurnstileToken,
@@ -82,11 +83,7 @@ export async function submitReviewAction(
   } else if (formData.get("useProfileAvatar") === "1") {
     const customer = await getCurrentCustomer();
     const avatarUrl = (customer?.avatar_url || "").trim();
-    if (
-      avatarUrl &&
-      (/^https?:\/\//i.test(avatarUrl) ||
-        (avatarUrl.startsWith("/") && !avatarUrl.startsWith("//")))
-    ) {
+    if (avatarUrl && isSafeImageUrl(avatarUrl)) {
       imagePath = avatarUrl;
     }
   }

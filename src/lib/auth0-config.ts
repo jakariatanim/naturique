@@ -22,14 +22,14 @@ export function getAuth0Config(fallbackOrigin?: string): Auth0Config {
   const domain = normalizeBareDomain(process.env.AUTH0_DOMAIN || "");
   const clientId = (process.env.AUTH0_CLIENT_ID || "").trim();
   const clientSecret = (process.env.AUTH0_CLIENT_SECRET || "").trim();
-  const envBaseUrl = (
-    process.env.APP_BASE_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    ""
-  ).trim();
+  const envBaseUrl = (process.env.APP_BASE_URL || "").trim();
+  const safeFallbackOrigin = (fallbackOrigin || "").trim();
+  const runtimeOrigin = /^https?:\/\//i.test(safeFallbackOrigin)
+    ? safeFallbackOrigin
+    : "";
   const appBaseUrl = (
     envBaseUrl ||
-    (fallbackOrigin || "").trim() ||
+    runtimeOrigin ||
     "http://localhost:3001"
   ).replace(/\/+$/, "");
 

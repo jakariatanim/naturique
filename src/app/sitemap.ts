@@ -2,7 +2,13 @@ import type { MetadataRoute } from "next";
 import { getProducts } from "@/lib/data";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://naturique.com.bd";
+  const baseUrl = (
+    process.env.APP_BASE_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    "https://naturique.com.bd"
+  )
+    .trim()
+    .replace(/\/+$/, "");
   const now = new Date();
 
   const staticRoutes = [
