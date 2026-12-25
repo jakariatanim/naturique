@@ -3,6 +3,10 @@
   "name": "naturique",
   "compatibility_date": "2026-04-01",
   "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "APP_BASE_URL": "https://naturique.jakariacd.workers.dev",
+    "NEXT_PUBLIC_SITE_URL": "https://naturique.jakariacd.workers.dev"
+  },
   "d1_databases": [
     {
       "binding": "DB",

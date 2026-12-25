@@ -21,7 +21,7 @@ export async function GET(
   const returnToRaw = request.nextUrl.searchParams.get("returnTo") || "/checkout";
   const safeReturnTo = isSafeInternalPath(returnToRaw, "/checkout");
 
-  const auth0 = getAuth0Config();
+  const auth0 = getAuth0Config(request.nextUrl.origin);
   if (!auth0.configured) {
     return NextResponse.json(
       {

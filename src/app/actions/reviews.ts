@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getCurrentAdmin } from "@/lib/auth";
+import { getCurrentCustomer } from "@/lib/customer-auth";
 import { getDb, type ReviewRecord } from "@/lib/db";
 import { serverHasPermission } from "@/lib/permissions-server";
 import {
@@ -78,6 +79,16 @@ export async function submitReviewAction(
       };
     }
     imagePath = bufferToDataUrl(buffer, detected.mime);
+  } else if (formData.get("useProfileAvatar") === "1") {
+    const customer = await getCurrentCustomer();
+    const avatarUrl = (customer?.avatar_url || "").trim();
+    if (
+      avatarUrl &&
+      (/^https?:\/\//i.test(avatarUrl) ||
+        (avatarUrl.startsWith("/") && !avatarUrl.startsWith("//")))
+    ) {
+      imagePath = avatarUrl;
+    }
   }
 
   const db = getDb();

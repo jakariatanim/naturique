@@ -12,7 +12,7 @@ import {
 import { isSafeInternalPath, logSecurityEvent } from "@/lib/security";
 
 export async function GET(request: NextRequest) {
-  const auth0 = getAuth0Config();
+  const auth0 = getAuth0Config(request.nextUrl.origin);
   const code = request.nextUrl.searchParams.get("code");
   const state = request.nextUrl.searchParams.get("state");
   const storedState = request.cookies.get(OAUTH_STATE_COOKIE)?.value;

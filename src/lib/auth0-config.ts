@@ -18,17 +18,20 @@ function normalizeBareDomain(raw: string): string {
     .trim();
 }
 
-export function getAuth0Config(): Auth0Config {
+export function getAuth0Config(fallbackOrigin?: string): Auth0Config {
   const domain = normalizeBareDomain(process.env.AUTH0_DOMAIN || "");
   const clientId = (process.env.AUTH0_CLIENT_ID || "").trim();
   const clientSecret = (process.env.AUTH0_CLIENT_SECRET || "").trim();
-  const appBaseUrl = (
+  const envBaseUrl = (
     process.env.APP_BASE_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||
+    ""
+  ).trim();
+  const appBaseUrl = (
+    envBaseUrl ||
+    (fallbackOrigin || "").trim() ||
     "http://localhost:3001"
-  )
-    .trim()
-    .replace(/\/$/, "");
+  ).replace(/\/+$/, "");
 
   const configured = Boolean(
     domain &&
